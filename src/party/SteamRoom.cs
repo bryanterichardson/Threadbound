@@ -50,7 +50,7 @@ namespace Threadbound {
         ulong FindCode(string code,bool request);
     }
     sealed class SteamRoom : IRoomService {
-        const string Tag="threadbound037", State="tb037phase", Ready="tb037ready";
+        const string Tag="threadbound038", State="tb038phase", Ready="tb038ready";
         static readonly System.Reflection.MethodInfo getLobby=AccessTools.PropertyGetter(typeof(MP),"CurrentLobbyId");
         static CSteamID Lobby { get{return (CSteamID)getLobby.Invoke(null,null);} }
         public bool Available {get{return MP.IsInitialized && SteamUser.BLoggedOn();}}

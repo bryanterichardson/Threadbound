@@ -72,7 +72,7 @@ internal static class Bootstrap {
         var files=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         foreach(var e in entries)files.Add(e.File,e.Hash);
         foreach(string file in new[]{Launch.Game+".exe",Launch.Game+@"_Data\Managed\Assembly-CSharp.dll","UnityPlayer.dll","UnityCrashHandler64.exe"}){
-            if(!Valid(Path.Combine(game,file),files[file]))throw new IOException("Silksong version mismatch. Requires Windows Steam build 27374781. Check the game files in Steam and use a matching Threadbound release.");
+            if(!Valid(Path.Combine(game,file),files[file]))throw new IOException("Silksong version mismatch. Requires Windows Steam build 27590378. Check the game files in Steam and use a matching Threadbound release.");
         }
         string bep=Path.Combine(root,"BepInEx");
         Folder(root);Folder(runtime);Folder(bep);

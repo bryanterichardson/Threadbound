@@ -16,6 +16,7 @@ namespace Threadbound {
         public CampaignLink(){
             bag.Sales=new Sales(message=>{Tell(message);paymentUntil=Time.realtimeSinceStartup+2.5f;});
         }
+        internal bool PendingWrite {get{return saving || bag.Settling;}}
         bool upgrade;
         public void ObserveDeath(){
             if(slot!=0 && GameManager.instance!=null && GameManager.instance.profileID==slot)bag.ObserveDeath(Host.LocalHosting());
@@ -113,7 +114,7 @@ namespace Threadbound {
                 appliedRest=b.RestSerial;
                 if(BenchSync.Apply(b.Point)){dirty=true;Tell("Party checkpoint  /  "+b.Point.Room);}
             }
-            if((s.Safe || s.Mode==Mode.Resting) && (!s.Engaged || catalog.Won(s.BattleId,accepted.Bits))){
+            if(b.Retry==0 && (s.Safe || s.Mode==Mode.Resting) && (!s.Engaged || catalog.Won(s.BattleId,accepted.Bits))){
                 int count=apply?catalog.Grant(PlayerData.instance,accepted.Bits):0;
                 apply=false;
                 if(count!=0){dirty=true;if(Time.realtimeSinceStartup>=paymentUntil)Tell("Caught up on "+count+" unlock"+(count==1?"":"s"));}

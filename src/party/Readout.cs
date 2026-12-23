@@ -26,6 +26,13 @@ namespace Threadbound {
                 (Room=="Bone_05" && (gate=="left1" || gate=="bot1")) ||
                 (Room=="Mosstown_02" && (gate=="bot1" || gate=="right1"));
             FightSignals.Sample(s,p,h.transform.position,gate);
+            // A confirmed wipe needs a live hero, not a valid teleport destination.
+            // NPCs can hold input and block doorways indefinitely. A real level
+            // change, cutscene or respawn still owns the hero until it finishes.
+            s.RetryReady=(s.Mode==Mode.Busy || s.Mode==Mode.Roaming) && !s.Restricted &&
+                g.GameState==GlobalEnums.GameState.PLAYING && !g.isPaused && !g.RespawningHero &&
+                !g.IsLoadingSceneTransition && !h.cState.dead && !h.cState.transitioning &&
+                !h.cState.hazardDeath && !h.cState.hazardRespawning && s.Hp>0;
             return s;
         }
     }

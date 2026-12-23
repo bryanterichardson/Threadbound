@@ -53,7 +53,7 @@ namespace Threadbound {
         }
         static bool AllowStrike(){
             if(!Enabled)return true;
-            return !Locked() && !GameManager.instance.isPaused && Current.Phase!=Phase.Wipe;
+            return Current.Retry==0 && !Locked() && !GameManager.instance.isPaused && Current.Phase!=Phase.Wipe;
         }
         static bool CanHit(Component __instance,HitInstance __0,ref IHitResponder.HitResponse __result){
             if(Enabled){
@@ -75,7 +75,7 @@ namespace Threadbound {
             __result=b.Members.Count(p=>p.Id!=b.Self && p.S.Standing);
         }
         public static bool DownForRetry(){
-            if(!Enabled || Watching || intercept==null || !Readout.Sample().Safe)return false;
+            if(!Enabled || Current.Retry==0 || Watching || intercept==null || !Readout.Sample().RetryReady)return false;
             // Let the usual all-down detector handle death, rosaries and checkpoint.
             // The last survivor must be allowed to enter a cocoon for this tick.
             try{enteringRetry=true;return (bool)intercept.Invoke(core,new object[]{999});}

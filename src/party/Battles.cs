@@ -65,6 +65,11 @@ namespace Threadbound {
             new Battle(53,"Bay_Fort_08","bayFort08_battleCompleted"),
             new Battle(54,"Bay_Treasure_Island","defeatedBayTownAssault"),
         };
+        // Bone_East_12 has a long approach. CamLock Battle reaches beyond
+        // both gates (x=77.4 and 110.6) so it cannot certify entry.
+        public static bool InsideFirstLace(float x,float y){
+            return x>77.4f && x<110.6f && y>3 && y<33;
+        }
         public static Battle Get(byte id){return id<known.Length?known[id]:null;}
         public static Battle[] ForRoom(string room){return known.Where(x=>x!=null && x.Id!=3 && x.Room==room).ToArray();}
         public static byte Key(Member p){

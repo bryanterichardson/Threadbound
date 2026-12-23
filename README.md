@@ -2,7 +2,7 @@
 
 Play Hollow Knight: Silksong with 2–4 friends on Steam.
 
-[**Download Threadbound for Windows**](https://github.com/bryanterichardson/Threadbound/releases/download/v0.3.7/Threadbound-0.3.7-Bundled.zip)
+[**Download Threadbound for Windows**](https://github.com/bryanterichardson/Threadbound/releases/download/v0.3.8/Threadbound-0.3.8-Bundled.zip)
 
 ## How to play
 
@@ -17,6 +17,8 @@ Play Hollow Knight: Silksong with 2–4 friends on Steam.
 - Share checkpoints, rosaries, keys and story progress.
 - Break a friend’s cocoon to revive them while exploring.
 
-Launch Silksong from Steam for solo play. Everyone needs Silksong **1.1.33404** and the same mod version. Back up co-op saves before updating.
+Stuck in a conversation or outside a boss gate? The host can press **F6**, **F10**, then **F11** within five seconds to wipe the party and retry at the last checkpoint. Shared rosaries are at risk.
+
+Launch Silksong from Steam for solo play. Everyone needs Silksong **1.1.33502** and the same mod version. Back up co-op saves before updating.
 
 Thanks to Extremelyd1 and the [SSMP](https://github.com/Extremelyd1/SSMP) team, LeanZo and Brothergaming52 for [Enemy Sync Revamped](https://github.com/LeanZo/enemy-sync-revamped), and the [BepInExPack Silksong](https://github.com/silksong-modding/BepInExPack-Silksong) team.

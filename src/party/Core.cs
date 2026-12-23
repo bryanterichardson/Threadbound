@@ -13,7 +13,7 @@ namespace Threadbound {
         public BenchPoint Point;
         public uint Seq, Flags, Bench, Pause;
         public byte Act, Hp, Max, BattleId, Door;
-        public bool Ended,Restricted,Unmapped;
+        public bool Ended,Restricted,Unmapped,RetryReady;
         public Mode Mode;
         public bool Entrance, Safe, Engaged, Inside;
         public bool Standing { get {return Mode==Mode.Roaming || Mode==Mode.Busy || Mode==Mode.Resting;} }
@@ -83,14 +83,16 @@ namespace Threadbound {
         bool RetrySafe(Member[] group,double now){
             return group.Length>=2 && group.Length<=4 &&
                 group.All(p=>p.Fresh(now) && p.S.Act==group[0].S.Act && p.S.Act!=0 &&
-                    p.Rescue==0 && (p.S.Pause==0 || p.S.Pause==p.Dismissed) &&
-                    (p.S.Mode==Mode.Watching || (p.S.Mode==Mode.Roaming && p.S.Safe)));
+                    p.Rescue==0 && !p.S.Restricted && (p.S.Pause==0 || p.S.Pause==p.Dismissed) &&
+                    (p.S.Mode==Mode.Watching || (p.S.RetryReady &&
+                        (p.S.Mode==Mode.Roaming || p.S.Mode==Mode.Busy))));
         }
         // Only the local server UI can initiate this. A pulse cannot request a wipe.
         public bool RequestRetry(double now){
             var group=Players.Values.Where(x=>Campaign==null || Campaign.Live.Contains(x.Id)).ToArray();
-            if(retryUntil>now || !RetrySafe(group,now) || !group.Any(p=>p.S.Mode==Mode.Watching) ||
-                !group.Any(p=>p.S.Standing))return false;
+            // A broken dialogue or closed gate can strand two living players.
+            if(Campaign!=null && (!Campaign.Leader.HasValue || !Campaign.Live.Contains(Campaign.Leader.Value)))return false;
+            if(retryUntil>now || !RetrySafe(group,now) || !group.Any(p=>p.S.Standing))return false;
             Reset(); retrySerial++;retryUntil=now+8;
             return true;
         }
@@ -166,8 +168,8 @@ namespace Threadbound {
             var b=new Board{Self=id,Serial=++serial,Regroup=regroup,Access=Access.Active,World=Campaign==null?null:Campaign.World.Copy(),Rescue=m.Rescue,Members=all.Take(4).ToArray()};
             b.Dismissed=m.Dismissed;b.Point=point;b.RestSerial=restSerial;b.AtCheckpoint=m.AtCheckpoint;
             if(now<retryUntil){
-                if(RetrySafe(all,now) && all.Any(x=>x.S.Mode==Mode.Watching) && all.Any(x=>x.S.Standing)){
-                    b.Phase=Phase.Waiting;b.Retry=retrySerial;return b;
+                if(RetrySafe(all,now) && all.Any(x=>x.S.Standing)){
+                    b.Phase=Phase.Waiting;b.Regroup=false;b.Retry=retrySerial;return b;
                 }
                 retryUntil=-1;
             }

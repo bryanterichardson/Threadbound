@@ -21,6 +21,13 @@ namespace Threadbound {
             float offset=self%4;
             if(id==1){spot.x=48f+offset;spot.y=18f;return true;}
             if(id==2 && ClearFloor(new Vector2(72+offset,4.1f),ref spot))return true;
+            if(id==4){
+                // Stay on the entrance side of Lace's arena. Rotate through
+                // checked landings even when the fighter is airborne.
+                for(int i=0;i<4;i++)
+                    if(ClearFloor(new Vector2(82f+(self+i)%4*1.5f,8.1f),ref spot))return true;
+                return false;
+            }
             if(id==5 && ClearFloor(new Vector2(31+offset,5.2f),ref spot))return true;
             // For other rooms use only the locally visible ally and local
             // physics. Never accept a world position on the party protocol.

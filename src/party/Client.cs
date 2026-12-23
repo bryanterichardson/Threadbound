@@ -8,7 +8,7 @@ using HarmonyLib;
 namespace Threadbound {
     public sealed class Client:ClientAddon,IClientCommand {
         protected override string Name {get{return "Threadbound";}}
-        protected override string Version {get{return "0.3.7";}}
+        protected override string Version {get{return "0.3.8";}}
         public override bool NeedsNetwork {get{return true;}}
         public override uint ApiVersion {get{return 1;}}
         public string Trigger {get{return "/party";}}
@@ -129,6 +129,7 @@ namespace Threadbound {
                 if(now>=next){
                     next=now+(current.Urgent?.08f:.5f);
                     var s=Readout.Sample();s.Seq=++seq;s.Pause=pause.Request;
+                    s.RetryReady=s.RetryReady && !link.PendingWrite && !Api.UiManager.ChatBox.IsOpen;
                     clock.Observe(s);
                     if(s.Pause!=0 || (board!=null && board.Pauser!=ushort.MaxValue))next=Math.Min(next,now+.18f);
                     if(s.Mode!=Mode.Loading)s.Point=BenchSync.Read();
@@ -156,7 +157,7 @@ namespace Threadbound {
                         if(b.Retry>lastRetry){
                             var owner=b.Members.FirstOrDefault(p=>p.Id==b.Self);
                             if(Spectator.Watching || (owner!=null && owner.Room==Readout.Room &&
-                                owner.S.Safe && seq-owner.S.Seq<=3 && !Api.UiManager.ChatBox.IsOpen &&
+                                owner.S.RetryReady && !link.PendingWrite && seq-owner.S.Seq<=3 && !Api.UiManager.ChatBox.IsOpen &&
                                 Spectator.DownForRetry()))lastRetry=b.Retry;
                         }
                         return;
@@ -197,7 +198,7 @@ namespace Threadbound {
             if(board.ArenaGather && board.Phase==Phase.Mismatch)return "Unsafe route  /  F6 for recovery";
             if(board.Phase==Phase.Waiting && !board.ArenaGather &&
                 board.Members.Any(p=>p.S.Unmapped || (p.S.Engaged && !p.S.Inside)))
-                return board.Members.Any(p=>p.S.Mode==Mode.Watching)?"Stuck? Host can retry via F6":"Arena unverified  /  stay together";
+                return "Arena unverified  /  F6 for recovery";
             var down=board.Members.FirstOrDefault(p=>p.S.Mode==Mode.Watching && p.Id!=board.Self);
             if(down!=null && board.Phase!=Phase.Wipe && !Spectator.Watching)
                 return down.S.Engaged || (down.Room==Readout.Room && Spectator.Locked())?"Defeat the boss to revive your ally":"Strike their cocoon or rest at a bench";
@@ -249,7 +250,7 @@ namespace Threadbound {
             float left=Screen.width-350;
             int count=board==null?0:board.Members.Length;
             bool full=Open || watch;
-            bool canRetry=Open && Host.LocalHosting() && Spectator.Active && allyDown && count>=2 &&
+            bool canRetry=Open && Host.LocalHosting() && Spectator.Active && count>=2 && count<=4 &&
                 board.Phase!=Phase.Wipe && board.Retry==0 && board.Pauser==ushort.MaxValue;
             if(!canRetry)confirmRetry=0;
             GUI.Box(new Rect(left,20,334,full?134+34*count+(canRetry?70:0):42),"");
@@ -278,13 +279,13 @@ namespace Threadbound {
             if(canRetry){
                 float time=Time.realtimeSinceStartup;
                 bool armed=time<confirmRetry;
-                GUI.Label(new Rect(left+14,y+39,320,24),retryError>time?"Wait for safe ground and close menus":"Party wipe risks the shared rosaries.");
+                GUI.Label(new Rect(left+14,y+39,320,24),retryError>time?"Wait for loads or saves. Close menus.":"Party wipe risks the shared rosaries.");
                 bool key=ev.type==EventType.KeyDown && !Api.UiManager.ChatBox.IsOpen &&
                     ev.keyCode==(armed?KeyCode.F11:KeyCode.F10);
-                if(GUI.Button(new Rect(left+14,y+64,306,31),armed?"Confirm wipe and retry   /   F11":"Stuck? Retry at checkpoint   /   F10") || key){
+                if(GUI.Button(new Rect(left+14,y+64,306,31),armed?"Confirm checkpoint retry   /   F11":"Force party wipe   /   F10") || key){
                     if(key)ev.Use();
                     if(!armed)confirmRetry=time+5;
-                    else if(confirmRetry-time<4.4f){
+                    else if(key || confirmRetry-time<4.4f){
                         confirmRetry=0;
                         if(!Host.Retry())retryError=time+3;
                     }

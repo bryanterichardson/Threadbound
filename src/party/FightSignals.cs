@@ -102,11 +102,12 @@ namespace Threadbound {
             switch(spec.Id){
                 case 1:s.Inside=pos.x>44.1f && pos.x<70f && pos.y>15f && pos.y<36f;break;
                 case 2:s.Inside=pos.x>68.2f && pos.x<103f && pos.y>1 && pos.y<20;break;
+                case 4:s.Inside=Battle.InsideFirstLace(pos.x,pos.y);break;
                 case 5:s.Inside=pos.x>26.2f && pos.x<53.8f && pos.y>2 && pos.y<19;break;
                 default:s.Inside=ContainsFight(pos);break;
             }
             // Some retries omit the title and reuse the persistent intro flag.
-            if(s.Inside && current && !s.Ended && (spec.Id==1 || spec.Id==2 || spec.Id==5))s.Engaged=true;
+            if(s.Inside && current && !s.Ended && (spec.Id==1 || spec.Id==2 || spec.Id==4 || spec.Id==5))s.Engaged=true;
         }
     }
 }

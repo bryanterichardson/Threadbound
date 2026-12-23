@@ -10,8 +10,8 @@ public static class ThreadboundSaves {
     public static IEnumerable<string> TargetDLLs { get { yield return "Assembly-CSharp.dll"; } }
     public static void Patch(AssemblyDefinition assembly) {
         var module = assembly.MainModule;
-        if (module.Mvid.ToString()!="0f04ab70-e438-45ea-a360-a5dc129ea0d7")
-            throw new NotSupportedException("Threadbound requires Silksong 1.1.33404. Do not select a save.");
+        if (module.Mvid.ToString()!="9e0890be-ad49-454a-a4b0-2f9409d521ae")
+            throw new NotSupportedException("Threadbound requires Silksong 1.1.33502. Do not select a save.");
         var awake = module.GetType("DesktopPlatform").Methods.Single(m=>m.Name=="Awake");
         var directory = module.GetType("Platform").Methods.Single(m=>m.Name=="get_UserDataDirectory");
         var targets = new[]{awake,directory}.Select(m=>m.Body.Instructions.Single(i=>
