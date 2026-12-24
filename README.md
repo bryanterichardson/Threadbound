@@ -2,9 +2,9 @@
 
 Play Hollow Knight: Silksong with 2–4 players on Steam.
 
-[**Download Threadbound 0.3.8 for Windows**](https://github.com/bryanterichardson/Threadbound/releases/download/v0.3.8/Threadbound-0.3.8-Bundled.zip) · Requires Steam Silksong **1.1.33502**.
+[**Download Threadbound 0.3.9 for Windows**](https://github.com/bryanterichardson/Threadbound/releases/download/v0.3.9/Threadbound-0.3.9-Bundled.zip) · Requires Steam Silksong **1.1.33502**.
 
-Everyone in the party needs the same Threadbound version. The code on `main` is **0.3.9**, still in testing.
+Everyone in the party needs the same Threadbound version.
 
 ## How to play
 
@@ -19,15 +19,15 @@ Launch Silksong from Steam for solo play. Your co-op saves stay separate.
 
 - Explore separately and find friends on the map by color.
 - Share checkpoints, rosaries, keys and story progress.
+- Unlock any of 12 supported key doors for the whole party, including the Wormways entrance.
+- Buy craftmetal and Memory Lockets once. Each friend gets a copy, even if they join later.
 - Break a friend’s cocoon to revive them while exploring.
 
 Stuck in a conversation or outside a boss gate? The host can press **F6**, **F10**, then **F11** within five seconds to wipe the party and retry at the last checkpoint. Shared rosaries are at risk.
 
-## In testing for 0.3.9
+## Save recovery
 
-- Buy craftmetal and Memory Lockets once. Each friend gets a copy, even if they join later.
-- Unlock any of 12 supported key doors once for the whole party, including the Wormways entrance.
-- The launcher keeps dated save copies in `%LOCALAPPDATA%\Threadbound\Silksong\Backups`.
+The launcher keeps dated save copies in `%LOCALAPPDATA%\Threadbound\Silksong\Backups`.
 
 To restore a backup, close the game and copy your current slot somewhere safe. Copy the matching `.dat` and `.threadbound` files from one dated folder into your account folder under `%LOCALAPPDATA%\Threadbound\Silksong\BepInEx\ThreadboundSaves`.
 
