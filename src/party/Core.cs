@@ -15,7 +15,8 @@ namespace Threadbound {
         public byte Act, Hp, Max, BattleId, Door;
         public bool Ended,Restricted,Unmapped,RetryReady;
         public Mode Mode;
-        public bool Entrance, Safe, Engaged, Inside;
+        public bool Entrance, Safe, Engaged, Inside, Cloud;
+        public byte ColorPick=PartyRoom.Auto, SeatNumber;
         public bool Standing { get {return Mode==Mode.Roaming || Mode==Mode.Busy || Mode==Mode.Resting;} }
     }
     public class Member {
@@ -32,7 +33,7 @@ namespace Threadbound {
     }
     public class Board {
         public uint Serial, Rescue, Ticket, Dismissed, RestSerial, Retry;
-        public ushort Cloaked=ushort.MaxValue, Pauser=ushort.MaxValue;
+        public ushort Pauser=ushort.MaxValue;
         public Access Access;
         public Progress World;
         public Funds Money;
@@ -67,7 +68,6 @@ namespace Threadbound {
         uint restSerial;
         public Func<BenchPoint,bool> KnownSeat=p=>p.Valid;
         public CampaignServer Campaign;
-        public bool CloudCloak;
         public const string Arena="Tut_03";
         public const string Gate="right1";
         public const int Seconds=5;
@@ -104,7 +104,27 @@ namespace Threadbound {
             retryUntil=-1;Players[id]=new Member{Id=id,Name=name,ColorSlot=slot};
             Reset();
         }
-        public void Leave(ushort id){retryUntil=-1;if(Campaign!=null && Campaign.Leader==id){point=null;CloudCloak=false;}Pool.Leave(id,Campaign!=null && Campaign.Leader==id);Players.Remove(id);if(Campaign!=null)Campaign.Leave(id);Reset();}
+        public void Leave(ushort id){retryUntil=-1;if(Campaign!=null && Campaign.Leader==id)point=null;Pool.Leave(id,Campaign!=null && Campaign.Leader==id);Players.Remove(id);if(Campaign!=null)Campaign.Leave(id);Reset();}
+        // Only the first pulse can request a color. Resolve before broadcasting,
+        // even when a newly joined client has not sent its first pulse yet.
+        static int Priority(byte number){return number>=1 && number<=8?number:9;}
+        void Claim(Member member,State state){
+            byte color=state.ColorPick;
+            if(color>=4 || color==member.ColorSlot)return;
+            var other=Players.Values.FirstOrDefault(p=>p.ColorSlot==color);
+            if(other!=null){
+                // The transport can connect P3 before P2. Compare the displayed
+                // lobby numbers first. Mid-session arrivals take the remaining slots.
+                if(other.S.Seq!=0){
+                    int current=Priority(other.S.SeatNumber),incoming=Priority(state.SeatNumber);
+                    if(incoming>4 && current<=4)return;
+                    if(other.S.ColorPick==color && (current<incoming ||
+                        (current==incoming && other.Id<member.Id)))return;
+                }
+                other.ColorSlot=member.ColorSlot;
+            }
+            member.ColorSlot=color;
+        }
         void Countdown(Board b,double now){
             if(start<0){start=now;ticket++;}
             b.Left=(byte)Math.Max(0,Math.Ceiling(Seconds-(now-start)));
@@ -119,6 +139,8 @@ namespace Threadbound {
         public Board Apply(ushort id,string room,State s,double now,Progress input){
             Member m;
             if(!Players.TryGetValue(id,out m) || s.Seq<=m.S.Seq)return null;
+            if(m.S.Seq==0)Claim(m,s);
+            else {s.ColorPick=m.S.ColorPick;s.SeatNumber=m.S.SeatNumber;}
             bool regroup=false;byte reunion=0;
             if(Campaign!=null){
                 Member host=null;
@@ -166,7 +188,7 @@ namespace Threadbound {
                 }
             }
             if(s.Mode!=Mode.Watching){m.Rescue=0;m.AtCheckpoint=false;}
-            var b=new Board{Self=id,Cloaked=CloudCloak && Campaign!=null?(Campaign.Leader??ushort.MaxValue):ushort.MaxValue,Serial=++serial,Regroup=regroup,Access=Access.Active,World=Campaign==null?null:Campaign.World.Copy(),Rescue=m.Rescue,Members=all.Take(4).ToArray()};
+            var b=new Board{Self=id,Serial=++serial,Regroup=regroup,Access=Access.Active,World=Campaign==null?null:Campaign.World.Copy(),Rescue=m.Rescue,Members=all.Take(4).ToArray()};
             b.Dismissed=m.Dismissed;b.Point=point;b.RestSerial=restSerial;b.AtCheckpoint=m.AtCheckpoint;
             if(now<retryUntil){
                 if(RetrySafe(all,now) && all.Any(x=>x.S.Standing)){

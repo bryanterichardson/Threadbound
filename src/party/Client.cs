@@ -8,7 +8,7 @@ using HarmonyLib;
 namespace Threadbound {
     public sealed class Client:ClientAddon,IClientCommand {
         protected override string Name {get{return "Threadbound";}}
-        protected override string Version {get{return "0.3.9";}}
+        protected override string Version {get{return "0.3.10";}}
         public override bool NeedsNetwork {get{return true;}}
         public override uint ApiVersion {get{return 1;}}
         public string Trigger {get{return "/party";}}
@@ -69,6 +69,7 @@ namespace Threadbound {
         // priority, then republish our own room using SSMP's standard handler.
         void RestoreRoom(Board b,float now){
             var me=b.Members.FirstOrDefault(p=>p.Id==b.Self);
+            if(me!=null && me.S.Seq!=0)RoomMenu.ConfirmColor(me.ColorSlot);
             if(me==null || me.Room!="" || me.S.Mode!=Mode.Roaming || !Readout.Sample().Safe){
                 missingSince=-1;
                 if(me!=null && me.Room!="")roomAttempts=0;
@@ -86,6 +87,7 @@ namespace Threadbound {
         public void Connect(bool on){
             lock(gate){
                 if(on){link=new CampaignLink();error=null;}
+                cloudKey=cloudOn=false;
                 proposal=-1;missingSince=-1;roomAttempts=0;online=on; pending=board=null; seq=bench=lastTicket=lastRescue=lastRetry=0;confirmRetry=retryError=0;
                 Spectator.Active=false;Spectator.Current=null;notified=resting=canRest=Open=false;
             }
@@ -129,6 +131,7 @@ namespace Threadbound {
                 if(now>=next){
                     next=now+(current.Urgent?.08f:.5f);
                     var s=Readout.Sample();s.Seq=++seq;s.Pause=pause.Request;
+                    s.Cloud=cloudOn;s.ColorPick=RoomMenu.GameColor;s.SeatNumber=RoomMenu.GameSeat;
                     s.RetryReady=s.RetryReady && !link.PendingWrite && !Api.UiManager.ChatBox.IsOpen;
                     clock.Observe(s);
                     if(s.Pause!=0 || (board!=null && board.Pauser!=ushort.MaxValue))next=Math.Min(next,now+.18f);
@@ -213,7 +216,7 @@ namespace Threadbound {
                 default:return "Free roam";
             }
         }
-        bool cloudKey;
+        bool cloudKey,cloudOn;
         void OnApplicationFocus(bool focus){if(!focus)cloudKey=false;}
         void CloudKey(Event ev){
             if(ev.keyCode!=KeyCode.F3)return;
@@ -221,7 +224,7 @@ namespace Threadbound {
             if(ev.type!=EventType.KeyDown || cloudKey || ev.alt || ev.control || ev.shift ||
                 Api.UiManager.ChatBox.IsOpen || !Spectator.Active || board==null || board.Access!=Access.Active)return;
             cloudKey=true;
-            if(Host.ToggleCloak(board.Self))ev.Use();
+            cloudOn=!cloudOn;next=0;ev.Use();
         }
         void OnGUI(){
             if(RoomMenu.Picker)return;

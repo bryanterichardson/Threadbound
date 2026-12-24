@@ -37,6 +37,19 @@ namespace Threadbound {
                 choice=action;ev.Use();
             }
         }
+        static readonly string[] ColorNames={"Sky","Amber","Mint","Violet"};
+        static string ColorName(byte slot){return slot<4?ColorNames[slot]:"Auto";}
+        void DrawColors(){
+            Label(320,389,230,27,"Cloak color",17,Gold);
+            Label(495,389,465,27,pick==PartyRoom.Auto?"Pick a color or keep Auto.":"Choose your color again for Auto.",16,Muted,TextAnchor.MiddleRight);
+            for(byte i=0;i<4;i++){
+                int x=320+i*162;
+                var holder=room.Holder(i);
+                string tag=holder==null?"":holder.Id==room.Self?"  ·  You":"  ·  P"+(Array.IndexOf(room.People,holder)+1);
+                Button(x,419,154,ColorName(i)+tag,"color/"+i,CanPick && room.Available(i));
+                Fill(x,419,154,5,PartyColors.For(i));
+            }
+        }
         void IndexActions(){
             // Unity can continue updating while skipping OnGUI. Register the
             // exact same enabled actions without requiring a rendered frame.
@@ -98,20 +111,26 @@ namespace Threadbound {
                 case Page.Room:
                     Label(320,219,290,38,"PARTY CODE   "+Code,22,Mint);
                     Label(640,219,320,38,"Steam friends only     "+room.People.Length+" / 4",17,Muted,TextAnchor.MiddleRight);
-                    int row=260;
+                    int row=256,number=1;
                     foreach(var p in room.People){
-                        Label(320,row,450,37,p.Name+(p.Id==room.Self?"  (you)":""),20,Color.white);
-                        Label(790,row,170,37,p.Id==room.Owner?"Host":p.Ready?"Ready":"Waiting",18,p.Ready?Mint:Muted,TextAnchor.MiddleRight);
-                        row+=42;
+                        var color=PartyColors.For(p.ColorSlot);
+                        Fill(320,row+8,15,15,color);
+                        Label(345,row,335,31,"P"+number+"   "+p.Name+(p.Id==room.Self?"  (you)":""),18,Color.white);
+                        Label(685,row,155,31,ColorName(p.ColorSlot)+(p.Claimed?"":"  ·  Auto"),17,color);
+                        Label(840,row,120,31,p.Id==room.Owner?"Host":p.Ready?"Ready":"Waiting",17,p.Ready?Mint:Muted,TextAnchor.MiddleRight);
+                        row+=32;number++;
                     }
                     string hint=room.Host?(room.People.Length==1?"Invite friends now, or start alone. Friends can join later.":room.CanStart?"Everyone is ready. Choose your campaign save next.":"Waiting for everyone to ready up.") :
                         room.Phase=="slots"?"Host is choosing a save. Your save selection opens next.":ready?"Ready. Waiting for the host to start.":"Ready up when you want to play.";
-                    Label(320,457,640,38,hint,18,Muted);
+                    if(lateJoin && room.Phase=="live")hint="Party in progress. Pick a color, then join.";
+                    Label(320,473,640,35,hint,18,Muted);
                     if(room.Host){
                         Button(320,528,200,"Invite Friends","invite");
                         Button(530,528,200,room.People.Length==1?"Start alone":"Start together","start",room.CanStart);
-                    }else Button(320,528,300,ready?"Unready":"Ready up","ready",room.Phase=="wait");
-                    Button(740,528,112,"Copy","copy");Button(862,528,98,"Leave","back");break;
+                    }else if(lateJoin && room.Phase=="live")Button(320,528,300,"Join party","enter");
+                    else Button(320,528,300,ready?"Unready":"Ready up","ready",room.Phase=="wait");
+                    Button(740,528,112,"Copy","copy");Button(862,528,98,"Leave","back");
+                    DrawColors();break;
                 default:
                     Label(320,290,640,42,"Connecting through Steam…",21,Muted);
                     Button(320,528,190,"Cancel","back");break;

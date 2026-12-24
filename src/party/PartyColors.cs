@@ -13,7 +13,8 @@ namespace Threadbound {
         sealed class Mark {
             public tk2dSprite Sprite;
             public Color Original,Applied;
-            public bool Used;
+            public bool Used,Cloud;
+            public byte Slot;
             static bool Same(Color a,Color b){
                 return Mathf.Abs(a.r-b.r)<.006f && Mathf.Abs(a.g-b.g)<.006f && Mathf.Abs(a.b-b.b)<.006f;
             }
@@ -30,24 +31,27 @@ namespace Threadbound {
         }
         readonly List<Mark> marks=new List<Mark>();
         readonly CloudCloak cloak=new CloudCloak();
-        tk2dSprite leader;
+        bool drawing;
         float next;
         bool disabled;
         public void Clear(){
             foreach(var m in marks)m.Release();
-            marks.Clear();leader=null;cloak.Clear();
+            marks.Clear();drawing=false;cloak.Clear();
+        }
+        void DrawCloaks(){
+            if(!drawing)return;
+            foreach(var mark in marks)if(mark.Cloud)cloak.Draw(mark.Sprite,mark.Slot);
         }
         public void Tick(Panel panel,Board b,float now){
             if(disabled)return;
             try{
-                if(b==null || b.Members.Length<2){
+                if(b==null || b.Members.Length==0){
                     if(marks.Count>0)Clear();
                     return;
                 }
-                if(b.Cloaked==ushort.MaxValue && leader!=null){leader=null;cloak.Clear();}
-                if(now<next){if(leader!=null)cloak.Draw(leader);return;}
-                leader=null;
+                if(now<next){DrawCloaks();return;}
                 next=now+.15f;
+                bool any=false;
                 foreach(var m in marks)m.Used=false;
                 foreach(var member in b.Members){
                     bool self=member.Id==b.Self;
@@ -57,7 +61,6 @@ namespace Threadbound {
                     if(root==null || !root.activeInHierarchy)continue;
                     var sprite=root.GetComponent<tk2dSprite>();
                     if(sprite==null)continue;
-                    if(b.Cloaked!=ushort.MaxValue && member.Id==b.Cloaked && member.S.Standing)leader=sprite;
                     var mark=marks.Find(x=>x.Sprite==sprite);
                     Color tint=For(member.ColorSlot);
                     if(mark!=null && mark.Applied!=tint){
@@ -68,10 +71,14 @@ namespace Threadbound {
                             Applied=tint};
                         marks.Add(mark);
                     }
+                    mark.Cloud=member.S.Cloud && member.S.Standing && member.ColorSlot<4;
+                    mark.Slot=member.ColorSlot;
+                    any|=mark.Cloud;
                     mark.Used=true;mark.Paint();
                 }
-                if(leader!=null)cloak.Draw(leader);else cloak.Clear();
                 for(int i=marks.Count-1;i>=0;i--)if(!marks[i].Used){marks[i].Release();marks.RemoveAt(i);}
+                if(!any && drawing)cloak.Clear();
+                drawing=any;DrawCloaks();
             }catch(Exception e){
                 disabled=true;Debug.LogWarning("Threadbound colors unavailable: "+e.Message);
                 Clear();

@@ -16,7 +16,9 @@ namespace Threadbound {
         public IRoomService Service=new SteamRoom();
         PartyRoom room;
         Seat recipient;
-        bool fromGame;
+        bool fromGame,lateJoin;
+        byte pick=PartyRoom.Auto;
+        internal static byte GameColor=PartyRoom.Auto,GameSeat;
         Seat[] friends=new Seat[0];
         string status="";
         int offset;
@@ -82,13 +84,14 @@ namespace Threadbound {
         }
         void Open(){
             if(page==Page.Slots && room!=null && room.Host){
-                Service.SetPhase("wait");Switch(Page.Room);return;
+                Service.SetColor(pick,false);Service.SetPhase("wait");Switch(Page.Room);return;
             }
             if(page==Page.Connecting || (page==Page.Playing && room!=null && !room.Host))Clear();
             Switch(Page.Home);
             if(opening){opening=false;CheckInvite();}
         }
         void Clear(){
+            GameColor=pick=PartyRoom.Auto;GameSeat=0;lateJoin=false;
             Service.Leave();room=null;fromGame=false;ready=creating=opening=false;expectedOwner=0;
         }
         void Close(){Clear();Switch(Page.Closed);}
@@ -112,6 +115,7 @@ namespace Threadbound {
         void Begin(ulong lobby){
             if(!Service.Available){status="Start Steam in online mode first.";return;}
             Switch(Page.Busy);deadline=Time.realtimeSinceStartup+18;
+            GameColor=pick=PartyRoom.Auto;GameSeat=0;lateJoin=false;
             creating=lobby==0;ready=false;expectedOwner=0;
             if(creating)Service.Create();
             else lock(gate){
@@ -137,10 +141,40 @@ namespace Threadbound {
             AccessTools.Property(server.GetType(),"AlwaysShowMapIcons").SetValue(server,true,null);
             AccessTools.Property(server.GetType(),"DisplayNames").SetValue(server,false,null);
         }
+        internal static void ConfirmColor(byte slot){
+            // A race at game start may have been settled after the last Steam read.
+            // Advertise the server's final choice to friends joining later.
+            if(current==null || current.page!=Page.Playing || current.room==null ||
+               slot>=4 || slot==GameColor)return;
+            GameColor=slot;
+            try{current.Service.SetColor(slot,true);}
+            catch(Exception){Debug.LogWarning("Threadbound could not refresh the lobby color.");}
+        }
+        void RefreshColors(PartyRoom snapshot){
+            // Local input is newer than the cached Steam echo of our own metadata.
+            var me=snapshot.Mine;
+            me.Pick=pick;me.Playing=false;
+            snapshot.AssignColors();
+            if(pick!=PartyRoom.Auto && !me.Claimed){
+                pick=PartyRoom.Auto;me.Pick=pick;
+                Service.SetColor(pick,false);
+                status="Color taken. You’re now "+ColorName(me.ColorSlot)+".";
+            }
+        }
+        bool CanPick {get{return room!=null && (room.Phase=="wait" || (lateJoin && room.Phase=="live"));}}
+        void PickColor(byte slot){
+            if(!CanPick || !room.Available(slot))return;
+            pick=pick==slot?PartyRoom.Auto:slot;
+            Service.SetColor(pick,false);
+            status="";RefreshColors(room);next=0;
+        }
+        void JoinLive(){
+            Switch(Page.Connecting);deadline=Time.realtimeSinceStartup+25;Connect(false);
+        }
         void StartParty(){
             var check=Service.Read();
             if(check==null || !check.CanStart || check.Lobby!=room.Lobby){status="Waiting for everyone to be ready.";return;}
-            room=check; Service.SetPhase("slots");
+            RefreshColors(check);room=check; Service.SetPhase("slots");
             Switch(Page.Slots);
             var settings=AccessTools.Field(ui.GetType(),"_modSettings").GetValue(ui);
             var server=AccessTools.Property(settings.GetType(),"ServerSettings").GetValue(settings,null);
@@ -150,6 +184,11 @@ namespace Threadbound {
             Connect(true);
         }
         void Connect(bool host){
+            GameColor=room.Mine.ColorSlot;
+            // Ranks 1–4 belong to the starting lobby. Friends joining a live
+            // campaign use 5–8 so simultaneous late picks still use P1–P4 order.
+            GameSeat=(byte)((lateJoin?5:1)+Array.IndexOf(room.People,room.Mine));
+            Service.SetColor(GameColor,true);
             string method=host?"OnStartHostRequested":"OnConnectRequested";
             var action=AccessTools.Method(ui.GetType(),method);
             object transport=Enum.Parse(action.GetParameters()[3].ParameterType,"Steam");
@@ -217,11 +256,12 @@ namespace Threadbound {
                 if(page==Page.Room || now>deadline)Home("This party needs the same Threadbound version.");
                 return;
             }
+            if(page==Page.Busy)lateJoin=!snapshot.Host && snapshot.Phase!="wait";
+            if(snapshot.Phase=="wait")lateJoin=false;
+            RefreshColors(snapshot);
             expectedOwner=snapshot.Owner;room=snapshot;
             if(page!=Page.Room)Switch(Page.Room);
-            if(!room.Host && room.Phase=="live"){
-                Switch(Page.Connecting);deadline=now+25;Connect(false);
-            }
+            if(!room.Host && room.Phase=="live" && !lateJoin)JoinLive();
         }
         void Update(){
             try{Tick();}catch(Exception e){Recover(e);}
@@ -259,6 +299,8 @@ namespace Threadbound {
                     ulong match=Service.FindCode(typed,true);
                     if(match!=0)Begin(match);
                 }
+                else if(page==Page.Room && action.StartsWith("color/"))PickColor(byte.Parse(action.Substring(6)));
+                else if(page==Page.Room && action=="enter" && lateJoin && !room.Host && room.Phase=="live")JoinLive();
                 else if(action=="start" && page==Page.Room && room.Host)StartParty();
                 else if(action=="ready" && page==Page.Room && !room.Host && room.Phase=="wait"){
                     ready=!ready;Service.SetReady(ready);

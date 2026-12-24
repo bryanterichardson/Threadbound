@@ -11,6 +11,16 @@ namespace Threadbound {
         int column;
         void Move(int d){
             if(buttons<=0)return;
+            if(page==Page.Room && Math.Abs(d)==2){
+                // The action row comes first so Confirm keeps its usual default.
+                // Move vertically to the same column of the other row.
+                int split=0;
+                while(split<buttons && !actions[split].StartsWith("color/"))split++;
+                if(split>0 && split<buttons){
+                    selected=selected<split?Math.Min(split+selected,buttons-1):Math.Min(selected-split,split-1);
+                    return;
+                }
+            }
             if(page==Page.Code){
                 // Four rows of nine keys and one row of three actions.
                 int row=selected/9;

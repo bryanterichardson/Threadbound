@@ -59,9 +59,9 @@ namespace Threadbound {
         public static IPacketData Factory(Message id){return new Wire();}
         static void WriteState(IPacket p,State s){
             p.Write(s.Pause);p.Write(s.Seq);p.Write(s.Flags);p.Write(s.Bench);p.Write(s.Act);p.Write(s.Hp);p.Write(s.Max);
-            p.Write((byte)s.Mode);p.Write(s.Entrance);p.Write(s.Safe);p.Write(s.Engaged);p.Write(s.Inside);p.Write(s.BattleId);p.Write(s.Door);p.Write(s.Ended);p.Write(s.Restricted);p.Write(s.Unmapped);p.Write(s.RetryReady);
+            p.Write((byte)s.Mode);p.Write(s.Entrance);p.Write(s.Safe);p.Write(s.Engaged);p.Write(s.Inside);p.Write(s.BattleId);p.Write(s.Door);p.Write(s.Ended);p.Write(s.Restricted);p.Write(s.Unmapped);p.Write(s.RetryReady);p.Write(s.Cloud);
         }
-        static State ReadState(IPacket p){return new State{Pause=p.ReadUInt(),Seq=p.ReadUInt(),Flags=p.ReadUInt(),Bench=p.ReadUInt(),Act=p.ReadByte(),Hp=p.ReadByte(),Max=p.ReadByte(),Mode=(Mode)p.ReadByte(),Entrance=p.ReadBool(),Safe=p.ReadBool(),Engaged=p.ReadBool(),Inside=p.ReadBool(),BattleId=p.ReadByte(),Door=p.ReadByte(),Ended=p.ReadBool(),Restricted=p.ReadBool(),Unmapped=p.ReadBool(),RetryReady=p.ReadBool()};}
+        static State ReadState(IPacket p){return new State{Pause=p.ReadUInt(),Seq=p.ReadUInt(),Flags=p.ReadUInt(),Bench=p.ReadUInt(),Act=p.ReadByte(),Hp=p.ReadByte(),Max=p.ReadByte(),Mode=(Mode)p.ReadByte(),Entrance=p.ReadBool(),Safe=p.ReadBool(),Engaged=p.ReadBool(),Inside=p.ReadBool(),BattleId=p.ReadByte(),Door=p.ReadByte(),Ended=p.ReadBool(),Restricted=p.ReadBool(),Unmapped=p.ReadBool(),RetryReady=p.ReadBool(),Cloud=p.ReadBool()};}
         static void WriteSeat(IPacket p,BenchPoint seat){
             p.Write(seat!=null);
             if(seat!=null){p.Write(seat.Room);p.Write(seat.Marker);}
@@ -73,16 +73,16 @@ namespace Threadbound {
         }
         public void WriteData(IPacket p){
             p.Write(Pulse!=null);
-            if(Pulse!=null){WriteState(p,Pulse);WriteSeat(p,Pulse.Point);Put(p,Data);WriteMoney(p,Money);return;}
+            if(Pulse!=null){WriteState(p,Pulse);p.Write(Pulse.ColorPick);p.Write(Pulse.SeatNumber);WriteSeat(p,Pulse.Point);Put(p,Data);WriteMoney(p,Money);return;}
             var b=Snapshot;
             WriteSeat(p,b.Point);p.Write(b.RestSerial);p.Write(b.Retry);p.Write(b.AtCheckpoint);
-            p.Write(b.Pauser);p.Write(b.Dismissed);Put(p,b.World);WriteMoney(p,b.Money);p.Write(b.Event);p.Write((byte)b.Access);p.Write(b.Regroup);p.Write(b.ArenaGather);p.Write(b.Serial);p.Write(b.Self);p.Write(b.Cloaked);p.Write(b.Rescue);p.Write(b.Ticket);p.Write((byte)b.Phase);p.Write(b.Left);p.Write((byte)b.Members.Length);
+            p.Write(b.Pauser);p.Write(b.Dismissed);Put(p,b.World);WriteMoney(p,b.Money);p.Write(b.Event);p.Write((byte)b.Access);p.Write(b.Regroup);p.Write(b.ArenaGather);p.Write(b.Serial);p.Write(b.Self);p.Write(b.Rescue);p.Write(b.Ticket);p.Write((byte)b.Phase);p.Write(b.Left);p.Write((byte)b.Members.Length);
             foreach(var m in b.Members){p.Write(m.Id);p.Write(m.ColorSlot);p.Write(Clean(m.Name,18));p.Write(Clean(m.Room,36));WriteState(p,m.S);}
         }
         static string Clean(string s,int limit){return new String(s.Where(c=>!Char.IsControl(c)&&c!='<'&&c!='>').Take(limit).ToArray());}
         public void ReadData(IPacket p){
-            if(p.ReadBool()){Pulse=ReadState(p);Pulse.Point=ReadSeat(p);Data=Take(p);Money=ReadMoney(p);return;}
-            var b=new Board{Point=ReadSeat(p),RestSerial=p.ReadUInt(),Retry=p.ReadUInt(),AtCheckpoint=p.ReadBool(),Pauser=p.ReadUShort(),Dismissed=p.ReadUInt(),World=Take(p),Money=ReadMoney(p),Event=p.ReadByte(),Access=(Access)p.ReadByte(),Regroup=p.ReadBool(),ArenaGather=p.ReadBool(),Serial=p.ReadUInt(),Self=p.ReadUShort(),Cloaked=p.ReadUShort(),Rescue=p.ReadUInt(),Ticket=p.ReadUInt(),Phase=(Phase)p.ReadByte(),Left=p.ReadByte()};
+            if(p.ReadBool()){Pulse=ReadState(p);Pulse.ColorPick=p.ReadByte();Pulse.SeatNumber=p.ReadByte();Pulse.Point=ReadSeat(p);Data=Take(p);Money=ReadMoney(p);return;}
+            var b=new Board{Point=ReadSeat(p),RestSerial=p.ReadUInt(),Retry=p.ReadUInt(),AtCheckpoint=p.ReadBool(),Pauser=p.ReadUShort(),Dismissed=p.ReadUInt(),World=Take(p),Money=ReadMoney(p),Event=p.ReadByte(),Access=(Access)p.ReadByte(),Regroup=p.ReadBool(),ArenaGather=p.ReadBool(),Serial=p.ReadUInt(),Self=p.ReadUShort(),Rescue=p.ReadUInt(),Ticket=p.ReadUInt(),Phase=(Phase)p.ReadByte(),Left=p.ReadByte()};
             int count=p.ReadByte();
             if(count>4)throw new FormatException();
             b.Members=new Member[count];
@@ -92,7 +92,7 @@ namespace Threadbound {
     }
     public sealed class Host:ServerAddon {
         protected override string Name {get{return "Threadbound";}}
-        protected override string Version {get{return "0.3.9";}}
+        protected override string Version {get{return "0.3.10";}}
         public override bool NeedsNetwork {get{return true;}}
         public override uint ApiVersion {get{return 1;}}
         readonly object gate=new object();
@@ -109,17 +109,6 @@ namespace Threadbound {
             }
         }
         readonly Stopwatch clock=Stopwatch.StartNew();
-        // Local-only input. A guest cannot send a request to change the costume.
-        public static bool ToggleCloak(ushort self){
-            var instance=local;
-            if(instance==null || !LocalHosting())return false;
-            lock(instance.gate){
-                var party=instance.party;
-                if(party.Campaign.Leader!=self)return false;
-                party.CloudCloak=!party.CloudCloak;
-                return true;
-            }
-        }
         public static bool Retry(){
             var instance=local;
             if(instance==null || !LocalHosting())return false;

@@ -4,15 +4,20 @@ using UnityEngine;
 using UnityEngine.Rendering;
 
 namespace Threadbound {
-    // Draw a separate, transparent layer for the host. Only the small red fabric
-    // mask of a new pose is sampled. Never edit a shared texture or renderer.
+    // Cache one fabric mask per pose, shared by all players. Only create a
+    // colored texture when that pose and color are actually drawn.
     sealed class CloudCloak {
         const int Size=96, Limit=160;
         sealed class Pose {
             public int Seen;
             public Mesh Mesh;
-            public Texture2D Cloth;
-            public MaterialPropertyBlock Block;
+            public byte[] Mask;
+            public readonly Texture2D[] Cloth=new Texture2D[4];
+            public readonly MaterialPropertyBlock[] Blocks=new MaterialPropertyBlock[4];
+            public void Release(){
+                if(Mesh!=null)UnityEngine.Object.Destroy(Mesh);
+                foreach(var tex in Cloth)if(tex!=null)UnityEngine.Object.Destroy(tex);
+            }
         }
         readonly Dictionary<tk2dSpriteDefinition,Pose> poses=new Dictionary<tk2dSpriteDefinition,Pose>();
         Material material;
@@ -21,10 +26,7 @@ namespace Threadbound {
         public void Clear(){
             if(poses.Count==0 && material==null)return;
             generation++;
-            foreach(var pose in poses.Values){
-                if(pose.Mesh!=null)UnityEngine.Object.Destroy(pose.Mesh);
-                if(pose.Cloth!=null)UnityEngine.Object.Destroy(pose.Cloth);
-            }
+            foreach(var pose in poses.Values)pose.Release();
             poses.Clear();
             if(material!=null)UnityEngine.Object.Destroy(material);
             material=null;
@@ -33,8 +35,8 @@ namespace Threadbound {
             disabled=true;Clear();
             Debug.LogWarning("Threadbound cloud cloak unavailable. Using party colors.");
         }
-        public void Draw(tk2dSprite sprite){
-            if(disabled || sprite==null || !sprite.gameObject.activeInHierarchy || sprite.color.a<.98f)return;
+        public void Draw(tk2dSprite sprite,byte slot){
+            if(slot>=4 || disabled || sprite==null || !sprite.gameObject.activeInHierarchy || sprite.color.a<.98f)return;
             try{
                 var source=sprite.GetComponent<MeshRenderer>();
                 if(source==null || !source.enabled)return;
@@ -55,11 +57,12 @@ namespace Threadbound {
                     var texture=source.sharedMaterial.mainTexture;
                     if(texture==null)return;
                     Sample(texture,frame,pose);
-                }else if(pose.Block!=null){
+                }else if(pose.Mask!=null){
+                    if(pose.Blocks[slot]==null)Dye(pose,slot);
                     pose.Seen=Time.frameCount;
                     var matrix=sprite.transform.localToWorldMatrix*Matrix4x4.Scale(sprite.scale);
                     matrix.m23-=.003f;
-                    Graphics.DrawMesh(pose.Mesh,matrix,material,sprite.gameObject.layer,null,0,pose.Block,
+                    Graphics.DrawMesh(pose.Mesh,matrix,material,sprite.gameObject.layer,null,0,pose.Blocks[slot],
                         ShadowCastingMode.Off,false,null,LightProbeUsage.Off,null);
                 }
             }catch(Exception){Fallback();}
@@ -69,8 +72,7 @@ namespace Threadbound {
             tk2dSpriteDefinition oldest=null;
             foreach(var kv in poses)if(oldest==null || kv.Value.Seen<poses[oldest].Seen)oldest=kv.Key;
             var pose=poses[oldest];poses.Remove(oldest);
-            if(pose.Mesh!=null)UnityEngine.Object.Destroy(pose.Mesh);
-            if(pose.Cloth!=null)UnityEngine.Object.Destroy(pose.Cloth);
+            pose.Release();
         }
         void Sample(Texture source,tk2dSpriteDefinition frame,Pose pose){
             var uv=frame.uvs;
@@ -108,12 +110,12 @@ namespace Threadbound {
         }
         static void Paint(AsyncGPUReadbackRequest request,tk2dSpriteDefinition frame,Pose pose,Vector2[] uv){
             var pixels=request.GetData<Color32>();
-            var outPixels=new Color32[Size*Size];
+            var mask=new byte[Size*Size];
             Vector2 across=uv[1]-uv[0],up=uv[2]-uv[0];
             int count=0;
             float w=(frame.positions[1]-frame.positions[0]).magnitude*64;
             float h=(frame.positions[2]-frame.positions[0]).magnitude*64;
-            for(int i=0;i<outPixels.Length;i++){
+            for(int i=0;i<mask.Length;i++){
                 var col=pixels[i];
                 if(!Fabric(col))continue;
                 count++;
@@ -123,19 +125,41 @@ namespace Threadbound {
                 int row=Mathf.RoundToInt(y/41f);
                 float dx=Mathf.Repeat(x+31f+row*27f,62f)-31f;
                 float dist=Cloud(dx/28f,(y-row*41f)/28f);
-                byte light=(byte)(col.r/8);
-                outPixels[i]=dist<-.012f?new Color32(215,30,50,255):
-                    dist<.016f?new Color32(254,230,219,255):
-                    new Color32((byte)(8+light),(byte)(9+light),(byte)(18+light),252);
+                mask[i]=dist<-.012f?(byte)255:dist<.016f?(byte)254:(byte)(1+col.r/8);
             }
             if(count<35 || count>Size*Size/2)return;
-            pose.Cloth=new Texture2D(Size,Size,TextureFormat.RGBA32,false){wrapMode=TextureWrapMode.Clamp,hideFlags=HideFlags.HideAndDontSave};
-            pose.Cloth.SetPixels32(outPixels);pose.Cloth.Apply(false,true);
+            pose.Mask=mask;
             pose.Mesh=new Mesh{hideFlags=HideFlags.HideAndDontSave};
             pose.Mesh.vertices=frame.positions;pose.Mesh.uv=uv;
             pose.Mesh.colors32=new Color32[]{Color.white,Color.white,Color.white,Color.white};
             pose.Mesh.triangles=frame.indices;pose.Mesh.UploadMeshData(true);
-            pose.Block=new MaterialPropertyBlock();pose.Block.SetTexture("_MainTex",pose.Cloth);
+        }
+        // Sky, Amber, Mint and Violet keep their identities on the map.
+        // Use contrasting cloth, clouds and trim even at the smallest zoom.
+        static readonly Color32[] fabric={
+            new Color32(8,9,18,252),new Color32(218,205,178,252),
+            new Color32(2,54,54,252),new Color32(141,6,33,252)};
+        static readonly Color32[] clouds={
+            new Color32(215,30,50,255),new Color32(190,61,14,255),
+            new Color32(102,243,191,255),new Color32(32,14,50,255)};
+        static readonly Color32[] trim={
+            new Color32(254,230,219,255),new Color32(79,44,27,255),
+            new Color32(231,255,235,255),new Color32(255,197,240,255)};
+        static void Dye(Pose pose,byte slot){
+            var col=fabric[slot];
+            var pixels=new Color32[pose.Mask.Length];
+            for(int i=0;i<pixels.Length;i++){
+                int shade=pose.Mask[i];
+                if(shade==0)continue;
+                int light=shade-1;
+                pixels[i]=shade==255?clouds[slot]:shade==254?trim[slot]:
+                    new Color32((byte)(col.r+light),(byte)(col.g+light),(byte)(col.b+light),col.a);
+            }
+            var tex=pose.Cloth[slot]=new Texture2D(Size,Size,TextureFormat.RGBA32,false){
+                wrapMode=TextureWrapMode.Clamp,hideFlags=HideFlags.HideAndDontSave};
+            tex.SetPixels32(pixels);tex.Apply(false,true);
+            var block=pose.Blocks[slot]=new MaterialPropertyBlock();
+            block.SetTexture("_MainTex",tex);
         }
     }
 }
