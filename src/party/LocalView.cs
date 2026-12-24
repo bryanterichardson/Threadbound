@@ -50,7 +50,7 @@ namespace Threadbound {
             var device=InControl.InputManager.ActiveDevice;
             bool pressed=device!=null && device.RightBumper.IsPressed;
             if(!down){down=automatic=true;start=now;held=pressed;}
-            if(!held && pressed && !panel.Api.UiManager.ChatBox.IsOpen && !RoomMenu.Picker)Cycle(b);
+            if(!held && pressed && !panel.Api.UiManager.ChatBox.IsOpen)Cycle(b);
             held=pressed;
             if(automatic && now-start>=1f)Cycle(b);
             if(selected==Own)return;

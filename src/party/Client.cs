@@ -124,7 +124,7 @@ namespace Threadbound {
             if(old!=pause.Request)next=0;
             if(!connected || current==null)return;
             current.Update(true);
-            if(!notified){Api.UiManager.ChatBox.AddMessage("Threadbound  |  F6 opens your party and Steam invites.");notified=true;}
+            if(!notified){Api.UiManager.ChatBox.AddMessage("Threadbound  |  F6 opens your party and join code.");notified=true;}
             try{
                 link.ObserveDeath();
                 if(current.Urgent && next>now+.08f)next=now+.08f;
@@ -227,7 +227,6 @@ namespace Threadbound {
             cloudOn=!cloudOn;next=0;ev.Use();
         }
         void OnGUI(){
-            if(RoomMenu.Picker)return;
             if(!online || Api==null){
                 if(error!=null && GUI.Button(new Rect(Screen.width-380,20,365,38),error+"    ×"))error=null;
                 return;
@@ -239,7 +238,6 @@ namespace Threadbound {
             if(ev.type==EventType.KeyDown && !Api.UiManager.ChatBox.IsOpen){
                 if(ev.keyCode==KeyCode.F6){Open=!Open;ev.Use();}
                 else if(ev.keyCode==KeyCode.F7 && Spectator.Watching){view.Cycle(board);ev.Use();}
-                else if(ev.keyCode==KeyCode.I && Open && RoomMenu.Hosting){RoomMenu.Invite();ev.Use();}
                 else if(ev.keyCode==KeyCode.F8 && Open && proposal>=0){ConfirmStory();ev.Use();}
             }
             if(board!=null && Spectator.Active && board.Pauser!=ushort.MaxValue){
@@ -286,9 +284,9 @@ namespace Threadbound {
             }
             if(watch && board!=null){
                 GUI.Label(new Rect(left+14,y+7,315,24),Spectator.Locked()?"Waiting for victory or a party wipe":"An ally can break your cocoon or rest at a bench",Presentation.NameStyle);
-            }else if(RoomMenu.Hosting){
-                if(GUI.Button(new Rect(left+14,y+5,180,31),"Invite Friends    /    I"))RoomMenu.Invite();
-                GUI.Label(new Rect(left+204,y+8,126,26),"Code   "+RoomMenu.Code);
+            }else if(RoomMenu.Code.Length==6){
+                GUI.Label(new Rect(left+14,y+8,164,26),"Party code   "+RoomMenu.Code);
+                if(GUI.Button(new Rect(left+185,y+5,130,31),"Copy code"))GUIUtility.systemCopyBuffer=RoomMenu.Code;
             }else GUI.Label(new Rect(left+14,y+7,315,24),"Steam party   /   F6 to close");
             if(canRetry){
                 float time=Time.realtimeSinceStartup;

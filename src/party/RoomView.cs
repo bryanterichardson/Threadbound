@@ -61,16 +61,15 @@ namespace Threadbound {
             Fill(276,76,728,568,Ink);Fill(276,76,728,2,Gold);Fill(276,642,728,2,Gold);
             Label(320,102,290,28,"T H R E A D B O U N D",16,Gold);
             Label(605,102,355,28,Service.Name,17,Muted,TextAnchor.MiddleRight);
-            string heading=page==Page.Code?"Join by code":page==Page.Lookup?"Finding party…":page==Page.InviteList?"Invite friends":page==Page.ConfirmInvite?"Send an invitation?":page==Page.Home?"Play with friends":page==Page.Friends?"Join a friend":page==Page.Room?"Your party":creating?"Creating party…":"Joining party…";
+            string heading=page==Page.Code?"Join by code":page==Page.Lookup?"Finding party…":page==Page.Home?"Play with friends":page==Page.Room?"Your party":creating?"Creating party…":"Joining party…";
             Label(320,142,640,58,heading,38,Color.white);
             Fill(320,210,640,1,new Color(.32f,.29f,.37f));
             switch(page){
                 case Page.Home:
                     Label(320,231,645,32,"Steam friends only     /     Up to 4 players     /     Separate co-op saves",18,Mint);
                     Button(320,295,640,"Host a party","host",Service.Available);
-                    Button(320,357,640,"Join a friend","browse",Service.Available);
-                    Button(320,419,640,"Join by code","code",Service.Available);
-                    Label(320,475,640,32,Service.Available?"Choose your save after the host starts.":"Open Steam in online mode and restart Threadbound.",17,Muted);
+                    Button(320,357,640,"Join by code","code",Service.Available);
+                    Label(320,426,640,32,Service.Available?"Share the six-character code with your Steam friends.":"Open Steam in online mode and restart Threadbound.",17,Muted);
                     Button(320,528,175,"Back","back");break;
                 case Page.Code:
                     Label(320,216,640,53,String.Join("   ",typed.PadRight(6,'_').Select(c=>c.ToString())),31,Mint,TextAnchor.MiddleCenter);
@@ -81,33 +80,6 @@ namespace Threadbound {
                 case Page.Lookup:
                     Label(320,280,640,65,"Looking for "+typed+" among Steam friends…",23,Mint);
                     Button(320,528,180,"Cancel","back");break;
-                case Page.ConfirmInvite:
-                    Label(320,240,640,54,recipient.Name,28,Mint);
-                    Label(320,326,640,38,"Your friend should open Threadbound before accepting.",18,Muted);
-                    Button(320,528,280,"Cancel","back");
-                    Button(620,528,340,"Send Steam invite","send");break;
-                case Page.InviteList:
-                    Label(320,218,640,37,"PARTY CODE     "+Code+"      /      Online Steam friends",18,Mint);
-                    if(friends.Length==0)Label(320,310,640,42,"No more friends online. Share your code instead.",20,Muted);
-                    int fy=263;
-                    foreach(var f in friends.Skip(offset).Take(4)){
-                        Button(320,fy,640,f.Name+(f.Ready?"     ·     In Silksong":""),"ask/"+f.Id);fy+=56;
-                    }
-                    Button(320,528,160,"Back","back");
-                    if(friends.Length>4)Button(494,528,154,"More","more");
-                    Button(660,528,300,"Copy party code","copy");break;
-                case Page.Friends:
-                    if(friends.Length==0){
-                        Label(320,258,640,42,"No friends hosting Threadbound yet",24,Color.white);
-                        Label(320,310,640,32,"Ask your friend to host a party or send you their party code.",17,Muted);
-                    }
-                    int y=232;
-                    foreach(var f in friends.Skip(offset).Take(4)){
-                        Button(320,y,640,"Join   ·   "+f.Name,"join/"+f.Id);y+=58;
-                    }
-                    Button(320,528,160,"Back","back");
-                    if(friends.Length>4)Button(494,528,154,"More","more");
-                    Button(660,528,300,"Open Steam Friends","overlay");break;
                 case Page.Room:
                     Label(320,219,290,38,"PARTY CODE   "+Code,22,Mint);
                     Label(640,219,320,38,"Steam friends only     "+room.People.Length+" / 4",17,Muted,TextAnchor.MiddleRight);
@@ -120,16 +92,15 @@ namespace Threadbound {
                         Label(840,row,120,31,p.Id==room.Owner?"Host":p.Ready?"Ready":"Waiting",17,p.Ready?Mint:Muted,TextAnchor.MiddleRight);
                         row+=32;number++;
                     }
-                    string hint=room.Host?(room.People.Length==1?"Invite friends now, or start alone. Friends can join later.":room.CanStart?"Everyone is ready. Choose your campaign save next.":"Waiting for everyone to ready up.") :
+                    string hint=room.Host?(room.People.Length==1?"Share your code or start alone. Friends can join later.":room.CanStart?"Everyone is ready. Choose your campaign save next.":"Waiting for everyone to ready up.") :
                         room.Phase=="slots"?"Host is choosing a save. Your save selection opens next.":ready?"Ready. Waiting for the host to start.":"Ready up when you want to play.";
                     if(lateJoin && room.Phase=="live")hint="Party in progress. Pick a color, then join.";
                     Label(320,473,640,35,hint,18,Muted);
                     if(room.Host){
-                        Button(320,528,200,"Invite Friends","invite");
-                        Button(530,528,200,room.People.Length==1?"Start alone":"Start together","start",room.CanStart);
+                        Button(320,528,300,room.People.Length==1?"Start alone":"Start together","start",room.CanStart);
                     }else if(lateJoin && room.Phase=="live")Button(320,528,300,"Join party","enter");
                     else Button(320,528,300,ready?"Unready":"Ready up","ready",room.Phase=="wait");
-                    Button(740,528,112,"Copy","copy");Button(862,528,98,"Leave","back");
+                    Button(632,528,205,"Copy party code","copy");Button(849,528,111,"Leave","back");
                     DrawColors();break;
                 default:
                     Label(320,290,640,42,"Connecting through Steam…",21,Muted);
@@ -140,7 +111,6 @@ namespace Threadbound {
         void OnGUI(){
             if(!Visible){
                 if(page==Page.Connecting)GUI.Box(new Rect(Screen.width/2-180,Screen.height/2-25,360,50),"Connecting to host…");
-                if(Time.realtimeSinceStartup<noticeEnd && status!="")GUI.Box(new Rect(15,160,390,32),status);
                 return;
             }
             var ev=Event.current;

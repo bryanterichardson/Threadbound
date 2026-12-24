@@ -10,7 +10,7 @@ Everyone in the party needs the same Threadbound version. Threadbound runs bundl
 
 1. Open Steam and close Silksong. Each player extracts the ZIP outside the game folder.
 2. Run **Threadbound.Launch.exe**. Look for **THREADBOUND / CO-OP SAVES** before selecting **Start Multiplayer**.
-3. One player chooses **Host a party**. Friends can accept an invite or enter the six-character code.
+3. One player chooses **Host a party** and shares the six-character code. Steam friends of the host choose **Join by code**.
 4. Guests choose **Ready up**. The host selects **Start together**. Use fresh co-op slots for a new campaign or your existing slots to continue.
 
 Pick a free cloak color in the lobby or keep **Auto**. Select your color again to release it.

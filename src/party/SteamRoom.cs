@@ -69,11 +69,7 @@ namespace Threadbound {
         void SetPhase(string phase);
         void SetReady(bool ready);
         void SetColor(byte slot,bool playing);
-        bool Overlay(bool invite);
         PartyRoom Read();
-        Seat[] Friends();
-        Seat[] Contacts();
-        bool Send(ulong id);
         ulong FindCode(string code,bool request);
     }
     sealed class SteamRoom : IRoomService {
@@ -89,10 +85,7 @@ namespace Threadbound {
             if(!MP.IsHostingLobby || !SteamMatchmaking.SetLobbyData(Lobby,Tag,SteamUser.GetSteamID().m_SteamID.ToString()) ||
                !SteamMatchmaking.SetLobbyData(Lobby,State,phase))
                 throw new InvalidOperationException("Steam could not update party");
-            if(phase=="wait" || phase=="live"){
-                MP.SetLobbyReady(true);
-                SteamFriends.SetRichPresence(Tag,Lobby.m_SteamID.ToString());
-            }
+            if(phase=="wait" || phase=="live")MP.SetLobbyReady(true);
         }
         public void SetReady(bool ready){SteamMatchmaking.SetLobbyMemberData(Lobby,Ready,ready?"1":"0");}
         public void SetColor(byte slot,bool playing){
@@ -104,14 +97,6 @@ namespace Threadbound {
             string kind=value.Substring(0,4);
             if(kind!="live" && kind!="pick")return;
             seat.Pick=(byte)(value[4]-'0');seat.Playing=kind=="live";
-        }
-        public bool Overlay(bool invite){
-            if(!Available || !SteamUtils.IsOverlayEnabled())return false;
-            if(invite){
-                if(!MP.IsHostingLobby)return false;
-                MP.OpenInviteDialog();
-            }else SteamFriends.ActivateGameOverlay("Friends");
-            return true;
         }
         public static bool IsFriend(CSteamID id){return SteamFriends.GetFriendRelationship(id)==EFriendRelationship.k_EFriendRelationshipFriend;}
         public static bool InParty(CSteamID id){
@@ -144,54 +129,20 @@ namespace Threadbound {
             r.People=list.OrderByDescending(s=>s.Id==r.Owner).ToArray();
             return r;
         }
-        public Seat[] Contacts(){
-            var result=new List<Seat>();
-            var flags=EFriendFlags.k_EFriendFlagImmediate;
-            var present=Read().People.Select(s=>s.Id).ToArray();
-            int count=SteamFriends.GetFriendCount(flags);
-            for(int i=0;i<count;i++){
-                var id=SteamFriends.GetFriendByIndex(i,flags);
-                if(present.Contains(id.m_SteamID) || SteamFriends.GetFriendPersonaState(id)==EPersonaState.k_EPersonaStateOffline)continue;
-                FriendGameInfo_t game;
-                bool playing=SteamFriends.GetFriendGamePlayed(id,out game) && game.m_gameID.AppID()==SteamUtils.GetAppID();
-                result.Add(new Seat{Id=id.m_SteamID,Name=SteamFriends.GetFriendPersonaName(id),Ready=playing});
-            }
-            return result.OrderByDescending(p=>p.Ready).ThenBy(p=>p.Name,StringComparer.OrdinalIgnoreCase).ToArray();
-        }
-        public bool Send(ulong id){
-            var target=new CSteamID(id);
-            return Available && MP.IsHostingLobby && IsFriend(target) && !InParty(target) &&
-                SteamMatchmaking.GetNumLobbyMembers(Lobby)<4 && SteamMatchmaking.InviteUserToLobby(Lobby,target);
-        }
         public ulong FindCode(string code,bool request){
-            // Check friends' presence first. If a friend has hidden game details,
-            // resolve the two possible 32-bit handles through lobby metadata.
-            var found=new HashSet<ulong>();
-            if(request)foreach(var seat in Friends())
-                if(JoinCode.Format(seat.Id)==code)found.Add(seat.Id);
+            // Resolve only the possible lobby IDs, never enumerate the friends list.
+            ulong found=0;
             foreach(ulong raw in JoinCode.Candidates(code)){
                 var id=new CSteamID(raw);
-                if(request && found.Count==0)SteamMatchmaking.RequestLobbyData(id);
+                if(request){SteamMatchmaking.RequestLobbyData(id);continue;}
                 ulong owner;
                 if(!ulong.TryParse(SteamMatchmaking.GetLobbyData(id,Tag),out owner) || !IsFriend(new CSteamID(owner)))continue;
                 var phase=SteamMatchmaking.GetLobbyData(id,State);
-                if(phase=="wait" || phase=="slots" || phase=="live")found.Add(raw);
+                if(phase!="wait" && phase!="slots" && phase!="live")continue;
+                if(found!=0)return 0;
+                found=raw;
             }
-            return found.Count==1?found.First():0;
-        }
-        public Seat[] Friends(){
-            var result=new List<Seat>();
-            var flags=EFriendFlags.k_EFriendFlagImmediate;
-            int n=SteamFriends.GetFriendCount(flags);
-            for(int i=0;i<n;i++){
-                var f=SteamFriends.GetFriendByIndex(i,flags);
-                FriendGameInfo_t game;
-                if(!SteamFriends.GetFriendGamePlayed(f,out game) || game.m_gameID.AppID()!=SteamUtils.GetAppID())continue;
-                ulong id;
-                if(ulong.TryParse(SteamFriends.GetFriendRichPresence(f,Tag),out id) && id!=0)
-                    result.Add(new Seat{Id=id,Name=SteamFriends.GetFriendPersonaName(f)});
-            }
-            return result.ToArray();
+            return found;
         }
     }
 }
