@@ -2,7 +2,7 @@
 
 Play Hollow Knight: Silksong with 2–4 players on Steam.
 
-[**Download Threadbound 0.3.9 for Windows**](https://github.com/bryanterichardson/Threadbound/releases/download/v0.3.9/Threadbound-0.3.9-Bundled.zip) · Requires Steam Silksong **1.1.33502**.
+[**Download Threadbound 0.3.10 for Windows**](https://github.com/bryanterichardson/Threadbound/releases/download/v0.3.10/Threadbound-0.3.10-Bundled.zip) · Requires Steam Silksong **1.1.33502**.
 
 Everyone in the party needs the same Threadbound version. Threadbound runs bundled copies of BepInEx, SSMP and Enemy Sync Revamped. The launcher installs and repairs them locally without downloading dependencies.
 
@@ -13,7 +13,7 @@ Everyone in the party needs the same Threadbound version. Threadbound runs bundl
 3. One player chooses **Host a party**. Friends can accept an invite or enter the six-character code.
 4. Guests choose **Ready up**. The host selects **Start together**. Use fresh co-op slots for a new campaign or your existing slots to continue.
 
-**Testing 0.3.10?** Pick a free cloak color in the lobby or keep Auto. Select your color again to release it.
+Pick a free cloak color in the lobby or keep **Auto**. Select your color again to release it.
 
 Launch Silksong from Steam for solo play. Your co-op saves stay separate.
 
