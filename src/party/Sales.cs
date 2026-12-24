@@ -17,6 +17,8 @@ namespace Threadbound {
         float deadline;
         int chargedFrame=-1;
         bool replay;
+        ItemReceptacle opening;
+        float waitForKey;
         public bool Ready;
         internal Sales(Action<string> notice){notify=notice;}
         public bool Urgent {get{return request!=null || settlement!=null || drops.Count!=0;}}
@@ -57,6 +59,14 @@ namespace Threadbound {
             if(purse.Waiting!=null || purse.InFlight!=null || !purse.Linked)return;
             if(settlement!=null){
                 if(chargedFrame==Time.frameCount)return;
+                if(waitForKey!=0){
+                    // Native key removal happens inside the unlock animation.
+                    // Keep the reservation until that debit actually occurs.
+                    bool opened=KeyDoors.Open(opening);
+                    if(!opened && opening!=null && Time.realtimeSinceStartup<waitForKey)return;
+                    if(!opened)settlement.Kind=Intent.Cancel;
+                    opening=null;waitForKey=0;
+                }
                 purse.Waiting=settlement;settlement=null;
             }else if(request!=null)purse.Waiting=request;
             else if(drops.Count!=0)purse.Waiting=drops.Dequeue();
@@ -94,8 +104,10 @@ namespace Threadbound {
             int count=item.RequiredItemAmount;
             int price=item.CurrencyType==CurrencyType.Money?Math.Max(0,cost):0;
             string name=(string)flag.GetValue(item);
-            ulong unique=!string.IsNullOrEmpty(name)?Id("flag/"+name):
-                item.Item is ToolItem?Id("tool/"+item.Item.name):0;
+            // A claim is exclusive only when the catalog can actually deliver it.
+            var catalog=CampaignLink.catalog;
+            ulong unique=catalog!=null && catalog.Shares(name)?Id("flag/"+name):
+                item.Item is ToolItem && catalog!=null && catalog.Shares("tool/"+item.Item.name)?Id("tool/"+item.Item.name):0;
             if(price==0 && index<1 && unique==0)return true;
             int scene=UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle;
             var order=new Order{Kind=Intent.Reserve,Key=unique,Price=price};
@@ -150,12 +162,37 @@ namespace Threadbound {
             int n=amount.IsNone?1:amount.Value;
             return n<1 || Prompt(__instance,new Order{Kind=Intent.Reserve,Item=(byte)index,Count=n});
         }
+        static bool Unlock(ItemReceptacle __instance){
+            var s=Current;var door=__instance;
+            if(s==null || s.replay)return true;
+            string key=KeyDoors.Identity(door);
+            if(key==null)return true;
+            if(KeyDoors.Open(door))return false;
+            var item=AccessTools.Field(typeof(ItemReceptacle),"requiredItem").GetValue(door) as CollectableItem;
+            int index=item==null?-1:Array.IndexOf(Funds.Items,item.name);
+            int count=(int)AccessTools.Field(typeof(ItemReceptacle),"requiredItemCount").GetValue(door);
+            if(index<1 || index>10 || count<1)return true;
+            int scene=door.gameObject.scene.handle;
+            var order=new Order{Kind=Intent.Reserve,Key=Id("door/"+door.gameObject.scene.name+"/"+key),
+                Item=(byte)index,Count=count};
+            s.Ask(order,()=>SameScene(scene) && door!=null && door.isActiveAndEnabled &&
+                !KeyDoors.Open(door) && item.CollectedAmount>=count,
+                ()=>{
+                    AccessTools.Method(typeof(ItemReceptacle),"AcceptedPrompt").Invoke(door,null);
+                    s.opening=door;s.waitForKey=Time.realtimeSinceStartup+8;
+                },()=>{
+                    if(door!=null && door.isActiveAndEnabled && !KeyDoors.Open(door))
+                        AccessTools.Method(typeof(ItemReceptacle),"CanceledPrompt").Invoke(door,null);
+                });
+            return false;
+        }
         static bool Toll(TakeCurrency __instance){
             if(Current==null || Current.replay || __instance.CurrencyType.IsNone ||
                 (CurrencyType)__instance.CurrencyType.Value!=CurrencyType.Money || __instance.Amount.Value<=0)return true;
             return Prompt(__instance,new Order{Kind=Intent.Reserve,Price=__instance.Amount.Value});
         }
         internal static void Install(Harmony h){
+            h.Patch(AccessTools.Method(typeof(ItemReceptacle),"AcceptedPrompt"),prefix:new HarmonyMethod(typeof(Sales),"Unlock"));
             h.Patch(AccessTools.Method(typeof(ShopItem),"SetPurchased"),prefix:new HarmonyMethod(typeof(Sales),"Purchase"));
             h.Patch(AccessTools.Method(typeof(CollectableItemAction),"OnEnter"),prefix:new HarmonyMethod(typeof(Sales),"Key"));
             h.Patch(AccessTools.Method(typeof(TakeCurrency),"OnEnter"),prefix:new HarmonyMethod(typeof(Sales),"Toll"));

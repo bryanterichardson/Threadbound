@@ -84,6 +84,7 @@ namespace Threadbound {
                 accepted=saved;
             }
             var outgoing=accepted.Copy();outgoing.Process=CampaignServer.Local;outgoing.Fresh=fresh;
+            if(upgrade && !Host.LocalHosting())catalog.HideNewFacts(bits);
             outgoing.Add(bits);
             Coins=bag.Sample(s,Host.LocalHosting());
             return outgoing;
@@ -96,7 +97,7 @@ namespace Threadbound {
             if(GameManager.instance.profileID!=slot || w.Schema!=accepted.Schema || w.Bits.Length!=accepted.Bits.Length ||
                 (accepted.Campaign==0?!fresh:w.Campaign!=accepted.Campaign))throw new IOException("Wrong campaign");
             if(upgrade){
-                File.Copy(path,path+".pre030-"+DateTime.UtcNow.Ticks);
+                File.Copy(path,path+".pre039-"+DateTime.UtcNow.Ticks);
                 Bind(accepted);upgrade=false;
             }
             if(accepted.Campaign==0)Bind(w);

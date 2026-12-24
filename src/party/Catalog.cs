@@ -42,6 +42,23 @@ namespace Threadbound {
                 field.SetValue(p,true);Piece(p,mask);
             });
         }
+        // The purchase flag is the receipt, even after the player consumes the item.
+        // Only personal stacks need a copy. The bank already mirrors keys and currency.
+        void ShopCopy(string name,string item){
+            var field=typeof(PlayerData).GetField(name);
+            if(field==null || field.FieldType!=typeof(bool))throw new InvalidOperationException(name);
+            Track("shop/"+name,p=>(bool)field.GetValue(p),p=>{
+                var record=p.Collectables.GetData(item);
+                record.Amount=checked(record.Amount+1);
+                p.Collectables.SetData(item,record);
+                field.SetValue(p,true);
+                CollectableItemManager.IncrementVersion();
+            });
+        }
+        public bool Shares(string name){
+            return !String.IsNullOrEmpty(name) && facts.Any(f=>f.Name==name ||
+                f.Name=="shop/"+name || f.Name=="world/"+name);
+        }
         void Pickup(string scene,bool mask){
             string key=mask?(scene=="Bone_East_LavaChallenge"?"Heart Piece (1)":"Heart Piece"):"Silk Spool";
             Track((mask?"mask/":"spool/")+scene,p=>SceneData.instance.PersistentBools.GetValueOrDefault(scene,key),p=>{
@@ -63,10 +80,25 @@ namespace Threadbound {
             foreach(char c in name+"\n")prior=unchecked((prior^c)*16777619);
             return prior;
         }
+        readonly int previousSize;
+        readonly uint previousSchema;
+        uint WithPool(){
+            uint hash=facts.Aggregate(2166136261u,(prior,f)=>Hash(prior,f.Name));
+            foreach(string item in Funds.Items)hash=Hash(hash,"pool/"+item);
+            return hash;
+        }
         public bool Upgrade(Progress old){
-            if(old.Schema!=3850657203u || old.Schema!=originalSchema || originalSize!=435 ||
-                old.Bits.Length!=55 || (old.Bits[54]&248)!=0)return false;
+            bool legacy=old.Schema==3850657203u && old.Schema==originalSchema && originalSize==435;
+            bool previous=old.Schema==2155935158u && old.Schema==previousSchema && previousSize==556;
+            if(!legacy && !previous)return false;
+            int count=legacy?originalSize:previousSize;
+            if(old.Bits.Length!=(count+7)/8 || (old.Bits[count/8]>>(count%8))!=0)return false;
             Array.Resize(ref old.Bits,Review.Length);old.Schema=Schema;return true;
+        }
+        public void HideNewFacts(byte[] data){
+            // A matching old guest can have local purchases the old host never saw.
+            // Validate the entire old prefix first, then contribute those receipts.
+            for(int i=previousSize;i<facts.Count;i++)data[i/8]&=(byte)~(1<<(i%8));
         }
         readonly Dictionary<string,PersistentBoolItem> loaded=new Dictionary<string,PersistentBoolItem>();
         int handle=-1;
@@ -232,12 +264,21 @@ MetSeamstress MetCaravanSpider MetCaravanSpiderCoral MetBayMansionAttendant",fal
             Passage("Mosstown_02","Breakable Wall");Passage("Mosstown_02","Vine Platform");
             Passage("Mosstown_02","Thick Silk Vines");Passage("Mosstown_02","Thick Silk Vines (1)");
             Passage("Tut_03","Moss Vine Cluster");Passage("Tut_03","Moss Vine Cluster (1)");
+            previousSize=facts.Count;previousSchema=WithPool();
+            ShopCopy("PurchasedBonebottomToolMetal","Tool Metal");
+            ShopCopy("MerchantEnclaveToolMetal","Tool Metal");
+            foreach(string name in new[]{"PurchasedPilgrimsRestMemoryLocket","PurchasedBelltownMemoryLocket",
+                "purchasedGrindleMemoryLocket","MerchantEnclaveSocket","PurchasedBayMemoryLocket"})
+                ShopCopy(name,"Crest Socket Unlocker");
+            ShopPiece("MerchantEnclaveShellFragment",true);
+            ShopPiece("MerchantEnclaveSpoolPiece",false);
+            Flags(@"PurchasedBonebottomFaithToken PurchasedBayTreasureTracker BelltownFurnishingDesk
+BelltownFurnishingGramaphone BelltownFurnishingFairyLights BelltownFurnishingSpa
+BelltownHouseUnlocked wardBossHatchOpened",false);
+            foreach(var gate in KeyDoors.Persistent)Passage(gate.Key,gate.Value);
             if(facts.Count>Progress.Limit*8 || !facts.Any(f=>f.Name=="hasDash") || !facts.Any(f=>f.Name.StartsWith("tool/")))
                 throw new InvalidOperationException("Unsupported reward catalog");
-            uint schema=2166136261;
-            foreach(var f in facts)foreach(char c in f.Name+"\n")schema=unchecked((schema^c)*16777619);
-            foreach(string item in Funds.Items)schema=Hash(schema,"pool/"+item);
-            Schema=schema;
+            Schema=WithPool();
             Review=new byte[(facts.Count+7)/8];
             for(int i=0;i<facts.Count;i++){
                 string key=facts[i].Name;
@@ -265,6 +306,7 @@ MetSeamstress MetCaravanSpider MetCaravanSpiderCoral MetBayMansionAttendant",fal
                 if((data[i/8]&(1<<(i%8)))==0 || facts[i].Has(p))continue;
                 facts[i].Grant(p);added.Add(facts[i].Name);
             }
+            if(added.Count>0)KeyDoors.Refresh(p);
             if(added.Count>0)Debug.Log("Threadbound learned "+String.Join(", ",added.Take(15)));
             return added.Count;
         }
