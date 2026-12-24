@@ -1,4 +1,4 @@
-# Threadbound
+# Threadbound - Silksong Multiplayer Mod
 
 Play Hollow Knight: Silksong with 2–4 players on Steam.
 
