@@ -1,42 +1,33 @@
 # Threadbound - Silksong Multiplayer Mod
 
-Play Hollow Knight: Silksong with 2–4 players on Steam.
+A co-op mod for 2–4 players on Steam.
 
-[**Download Threadbound 0.3.12 for Windows**](https://github.com/bryanterichardson/Threadbound/releases/download/v0.3.12/Threadbound-0.3.12-Bundled.zip) · Requires Steam Silksong **1.1.33502**.
-
-Everyone in the party needs the same Threadbound version. Threadbound runs bundled copies of BepInEx, SSMP and Enemy Sync Revamped. The launcher installs and repairs them locally without downloading dependencies.
+[**Download the latest release**](https://github.com/bryanterichardson/Threadbound/releases/latest) · Windows · Silksong **1.1.33502** · All mod dependencies included
 
 ## How to play
 
-1. Open Steam and close Silksong. Each player extracts the ZIP outside the game folder.
-2. Run **Threadbound.Launch.exe**. Look for **THREADBOUND / CO-OP SAVES** before selecting **Start Multiplayer**.
-3. One player chooses **Host a party** and shares the six-character code. Steam friends of the host choose **Join by code**.
-4. Guests choose **Ready up**. The host selects **Start together**. Use fresh co-op slots for a new campaign or your existing slots to continue.
+1. Everyone downloads the same version and extracts it outside the game folder.
+2. With Steam open and Silksong closed, run **Threadbound.Launch.exe** and choose **Start Multiplayer**.
+3. Choose **Host a party** and share the six-character code. Steam friends select **Join by code**, then **Ready up**.
+4. The host selects **Start together**. Pick a new co-op slot or continue your campaign.
 
-Click a color in your row to choose a preset. Each player gets a different color. **Design cloak** is optional. Press **F3** in game to cycle through styles, including your saved design, and back to your preset.
-
-Launch Silksong from Steam for solo play. Your co-op saves stay separate.
+Launch Silksong through Steam for solo play.
 
 ## Features
 
-- Explore separately and find friends on the map by color and number.
-- Share checkpoints, rosaries, keys and story progress.
-- Spend one shared key to open a door for everyone. Covers 12 doors, including the Wormways entrance.
-- Buy craftmetal and Memory Lockets once. Each friend gets a copy, even if they join later.
-- Break a friend’s cocoon to revive them while exploring.
+- Shared progression, resources and checkpoints
+- Free exploration, party map markers and drop-in play
+- Co-op boss fights and teammate revivals during exploration
+- Custom cloaks with **F3** to cycle styles
 
-Stuck in a conversation or outside a boss gate? The host can press **F6**, **F10**, then **F11** within five seconds to wipe the party and retry at the last checkpoint. Shared rosaries are at risk.
+Stuck? The host can press **F6**, **F10**, then **F11** within five seconds to retry from the last checkpoint, risking shared rosaries.
 
-## Co-op saves and backups
+## Co-op saves
 
-Paste this path into the File Explorer address bar to find your co-op saves.
+Each player’s co-op saves are in `%LOCALAPPDATA%\Threadbound\Silksong\BepInEx\ThreadboundSaves`.
 
-`%LOCALAPPDATA%\Threadbound\Silksong\BepInEx\ThreadboundSaves`
+Close the game and launcher, then copy this folder to back it up. To restore, back up first and copy the matching `.dat` and `.threadbound` files from `%LOCALAPPDATA%\Threadbound\Silksong\Backups` into your account’s save folder.
 
-To **back up all slots**, close the game and launcher, then copy the entire `ThreadboundSaves` folder somewhere safe. Each player should do this on their own PC.
-
-To **restore an automatic backup**, back up your current saves first. Open `%LOCALAPPDATA%\Threadbound\Silksong\Backups` and choose your account, slot and backup date. Copy both files from that folder (for example, `user1.dat` and `user1.threadbound`) into your account folder under `ThreadboundSaves`.
-
-If you use `--portable`, both paths start in `ThreadboundData` beside the launcher instead of `%LOCALAPPDATA%\Threadbound\Silksong`.
+With `--portable`, both paths start in `ThreadboundData` beside the launcher.
 
 Thanks to Extremelyd1 and the [SSMP](https://github.com/Extremelyd1/SSMP) team, LeanZo and Brothergaming52 for [Enemy Sync Revamped](https://github.com/LeanZo/enemy-sync-revamped), and the [BepInExPack Silksong](https://github.com/silksong-modding/BepInExPack-Silksong) team.

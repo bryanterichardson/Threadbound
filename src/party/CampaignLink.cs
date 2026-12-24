@@ -8,6 +8,7 @@ namespace Threadbound {
     sealed class CampaignLink {
         internal static volatile Catalog catalog;
         int slot;
+        int missingPollip=-1;
         uint appliedRest;
         readonly InventoryLink bag=new InventoryLink();
         public Funds Coins;
@@ -77,6 +78,7 @@ namespace Threadbound {
                     saved.Campaign=ulong.Parse(lines[0]);saved.Schema=uint.Parse(lines[1]);saved.Bits=Convert.FromBase64String(lines[2]);
                     upgrade=catalog.Upgrade(saved);
                     if(saved.Campaign==0 || saved.Schema!=catalog.Schema || saved.Bits.Length!=bits.Length)throw new IOException("Catalog changed");
+                    if(Host.LocalHosting())missingPollip=catalog.MissingPollip(saved.Bits);
                     Tell("Loaded campaign "+saved.Campaign.ToString("X16").Substring(0,6));
                 }else if(Host.LocalHosting()){
                     saved.Campaign=Progress.NewId();saved.Add(bits);Bind(saved);
@@ -86,6 +88,13 @@ namespace Threadbound {
             var outgoing=accepted.Copy();outgoing.Process=CampaignServer.Local;outgoing.Fresh=fresh;
             if(upgrade && !Host.LocalHosting())catalog.HideNewFacts(bits);
             outgoing.Add(bits);
+            // Include the repair in host snapshots until normal campaign apply persists it.
+            if(missingPollip>=0){
+                int i=missingPollip/8;
+                byte bit=(byte)(1<<(missingPollip%8));
+                if((accepted.Bits[i]&bit)!=0)missingPollip=-1;
+                else outgoing.Bits[i]|=bit;
+            }
             Coins=bag.Sample(s,Host.LocalHosting());
             return outgoing;
         }

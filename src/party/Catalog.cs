@@ -10,6 +10,44 @@ namespace Threadbound {
             public Action<PlayerData> Grant;
         }
         readonly List<Fact> facts=new List<Fact>();
+        // Only routine hand-ins can bypass story review. A quest that cancels
+        // another outcome must stay under review in both directions.
+        static HashSet<string> SharedTurnIns(FullQuestBase[] quests){
+            var shared=new HashSet<string>(StringComparer.Ordinal);
+            var cancel=HarmonyLib.AccessTools.Field(typeof(FullQuestBase),"cancelIfIncomplete");
+            var previous=HarmonyLib.AccessTools.Field(typeof(FullQuestBase),"previousQuestStep");
+            if(cancel==null || cancel.FieldType!=typeof(FullQuestBase[]))return shared;
+            var choices=new HashSet<FullQuestBase>();
+            foreach(var q in quests){
+                var others=(FullQuestBase[])cancel.GetValue(q);
+                if(others==null || others.Length==0)continue;
+                choices.Add(q);
+                foreach(var other in others)choices.Add(other);
+            }
+            foreach(var q in quests){
+                if(choices.Contains(q) || !q.ConsumeTargetIfApplicable || q.QuestType==null || q.Targets==null)continue;
+                string kind=q.QuestType.name;
+                bool items=kind=="Gather" || kind=="Hunt" || kind=="Grand Hunt";
+                if(!(items && q.Targets.Any(t=>t.Count>0 && t.Counter is CollectableItem)) &&
+                   !(kind=="Donate" && q.Targets.Any(t=>t.Count>0 && t.Counter is QuestTargetCurrency &&
+                       ((QuestTargetCurrency)t.Counter).CurrencyType==CurrencyType.Money)))continue;
+                shared.Add("quest/"+q.name);
+                // The game silently completes a preceding step on turn-in.
+                var pre=previous==null?null:previous.GetValue(q) as FullQuestBase;
+                if(pre!=null && pre.QuestType==q.QuestType && !choices.Contains(pre))shared.Add("quest/"+pre.name);
+            }
+            return shared;
+        }
+        // This unique reward is proof of a previous hand-in. Never replay the
+        // quest, spend flowers or infer completion from a depleted inventory.
+        public int MissingPollip(byte[] saved){
+            var quest=QuestManager.GetQuest("Shell Flowers");
+            if(quest==null || quest.RewardItem==null || quest.RewardItem.name!="Poison Pouch")return -1;
+            int pouch=facts.FindIndex(f=>f.Name=="tool/Poison Pouch");
+            int pollip=facts.FindIndex(f=>f.Name=="quest/Shell Flowers");
+            if(pouch<0 || pollip<0 || (Review[pollip/8]&(1<<(pollip%8)))!=0)return -1;
+            return (saved[pouch/8]&(1<<(pouch%8)))!=0 && (saved[pollip/8]&(1<<(pollip%8)))==0?pollip:-1;
+        }
         public readonly uint Schema;
         public readonly byte[] Review;
         public string NameAt(int index){return facts[index].Name;}
@@ -219,11 +257,17 @@ UnlockedEnclaveTube UnlockedArboriumTube";
                     var v=p.Relics.GetData(k);v.IsCollected=true;p.Relics.SetData(k,v);
                 });
             }
-            foreach(var quest in QuestManager.GetAllQuests().Where(o=>o!=null)){
+            var quests=QuestManager.GetAllQuests().Where(o=>o!=null).ToArray();
+            var turnIns=SharedTurnIns(quests.OfType<FullQuestBase>().ToArray());
+            foreach(var quest in quests){
                 string k=quest.name;
+                bool shared=turnIns.Contains("quest/"+k);
                 Track("quest/"+k,p=>p.QuestCompletionData.GetData(k).WasEverCompleted,p=>{
-                    var v=p.QuestCompletionData.GetData(k);v.SetCompleted();
-                    v.CompletedCount=Math.Max(1,v.CompletedCount);
+                    var v=p.QuestCompletionData.GetData(k);
+                    // Native item hand-ins set the flags without adding to a target counter.
+                    if(shared)v.IsAccepted=true;
+                    else v.CompletedCount=Math.Max(1,v.CompletedCount);
+                    v.SetCompleted();
                     p.QuestCompletionData.SetData(k,v);QuestManager.IncrementVersion();
                 });
             }
@@ -282,7 +326,9 @@ BelltownHouseUnlocked wardBossHatchOpened",false);
             Review=new byte[(facts.Count+7)/8];
             for(int i=0;i<facts.Count;i++){
                 string key=facts[i].Name;
-                if(key.StartsWith("story/",StringComparison.Ordinal) || key.StartsWith("quest/",StringComparison.Ordinal) || key.StartsWith("HasMelody",StringComparison.Ordinal) ||
+                if(key.StartsWith("story/",StringComparison.Ordinal) ||
+                    (key.StartsWith("quest/",StringComparison.Ordinal) && !turnIns.Contains(key)) ||
+                    key.StartsWith("HasMelody",StringComparison.Ordinal) ||
                     key.StartsWith("completedMemory_",StringComparison.Ordinal))
                     Review[i/8]|=(byte)(1<<(i%8));
             }

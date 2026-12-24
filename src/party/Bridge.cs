@@ -39,6 +39,10 @@ namespace Threadbound {
             core=c;
             BindRules(h,t.Assembly);
             Presentation.Install(h,t.Assembly);
+            try{
+                h.Patch(AccessTools.Method(typeof(HeroBox),"TakeDamageFromDamager",new[]{typeof(DamageHero),typeof(GameObject)}),
+                    prefix:new HarmonyMethod(typeof(Spectator),"AllowContact"));
+            }catch(Exception e){Debug.LogWarning("Threadbound cocoon contact filter unavailable: "+e.Message);}
         }
         internal static void BossTitle(HutongGames.PlayMaker.Actions.DisplayBossTitle __instance){
             try{FightSignals.Title(__instance.Owner);}
@@ -54,6 +58,16 @@ namespace Threadbound {
         static bool AllowStrike(){
             if(!Enabled)return true;
             return Current.Retry==0 && !Locked() && !GameManager.instance.isPaused && Current.Phase!=Phase.Wipe;
+        }
+        // The local hero stays in the room while hidden. Stop enemy hits before
+        // HeroBox buffers them and checks for a parry. Keep terrain recovery,
+        // the remote revival trigger and forced wipes on their normal paths.
+        static bool AllowContact(DamageHero __0,HeroController ___heroCtrl){
+            if(!Enabled || __0==null || ___heroCtrl!=HeroController.instance ||
+               (__0.damagePropertyFlags & GlobalEnums.DamagePropertyFlags.Self)!=0)return true;
+            var hazard=__0.hazardType;
+            if(hazard!=GlobalEnums.HazardType.ENEMY && hazard!=GlobalEnums.HazardType.EXPLOSION)return true;
+            return core==null || !(bool)cocoon.GetValue(core,null);
         }
         static bool CanHit(Component __instance,HitInstance __0,ref IHitResponder.HitResponse __result){
             if(Enabled){
