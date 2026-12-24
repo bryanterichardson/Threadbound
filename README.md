@@ -4,7 +4,7 @@ Play Hollow Knight: Silksong with 2–4 players on Steam.
 
 [**Download Threadbound 0.3.9 for Windows**](https://github.com/bryanterichardson/Threadbound/releases/download/v0.3.9/Threadbound-0.3.9-Bundled.zip) · Requires Steam Silksong **1.1.33502**.
 
-Everyone in the party needs the same Threadbound version.
+Everyone in the party needs the same Threadbound version. Threadbound runs bundled copies of BepInEx, SSMP and Enemy Sync Revamped. The launcher installs and repairs them locally without downloading dependencies.
 
 ## How to play
 
@@ -27,10 +27,16 @@ Launch Silksong from Steam for solo play. Your co-op saves stay separate.
 
 Stuck in a conversation or outside a boss gate? The host can press **F6**, **F10**, then **F11** within five seconds to wipe the party and retry at the last checkpoint. Shared rosaries are at risk.
 
-## Save recovery
+## Co-op saves and backups
 
-The launcher keeps dated save copies in `%LOCALAPPDATA%\Threadbound\Silksong\Backups`.
+Paste this path into the File Explorer address bar to find your co-op saves.
 
-To restore a backup, close the game and copy your current slot somewhere safe. Copy the matching `.dat` and `.threadbound` files from one dated folder into your account folder under `%LOCALAPPDATA%\Threadbound\Silksong\BepInEx\ThreadboundSaves`.
+`%LOCALAPPDATA%\Threadbound\Silksong\BepInEx\ThreadboundSaves`
+
+To **back up all slots**, close the game and launcher, then copy the entire `ThreadboundSaves` folder somewhere safe. Each player should do this on their own PC.
+
+To **restore an automatic backup**, back up your current saves first. Open `%LOCALAPPDATA%\Threadbound\Silksong\Backups` and choose your account, slot and backup date. Copy both files from that folder (for example, `user1.dat` and `user1.threadbound`) into your account folder under `ThreadboundSaves`.
+
+If you use `--portable`, both paths start in `ThreadboundData` beside the launcher instead of `%LOCALAPPDATA%\Threadbound\Silksong`.
 
 Thanks to Extremelyd1 and the [SSMP](https://github.com/Extremelyd1/SSMP) team, LeanZo and Brothergaming52 for [Enemy Sync Revamped](https://github.com/LeanZo/enemy-sync-revamped), and the [BepInExPack Silksong](https://github.com/silksong-modding/BepInExPack-Silksong) team.
