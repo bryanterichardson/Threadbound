@@ -36,6 +36,8 @@ internal static class Launch {
         };
         if(smoke)start.WindowStyle=ProcessWindowStyle.Hidden;
         Console.WriteLine("Starting Silksong. Wait for THREADBOUND / CO-OP SAVES before choosing a slot.");
+        var recovery=new Recovery(root);
+        recovery.Capture(false);
         var since=DateTime.UtcNow;
         start.RedirectStandardOutput=true;
         start.RedirectStandardError=true;
@@ -51,6 +53,7 @@ internal static class Launch {
             proc.BeginOutputReadLine();proc.BeginErrorReadLine();
             bool ok=false;
             while(!proc.WaitForExit(500)){
+                recovery.Capture(true);
                 if(ok)continue;
                 if(Verified(log,since)){
                     ok=true;Console.WriteLine("Co-op saves and multiplayer verified. Enjoy the game!");
@@ -60,6 +63,7 @@ internal static class Launch {
                 }
             }
             proc.WaitForExit();
+            recovery.Capture(false);
             if(!ok && !Verified(log,since))throw new IOException("Co-op startup was not verified. Check "+log);
             if(smoke){
                 string marker=Path.Combine(root,@"BepInEx\TitleCheck.txt");
