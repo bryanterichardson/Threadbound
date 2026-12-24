@@ -8,7 +8,7 @@ using HarmonyLib;
 namespace Threadbound {
     public sealed class Client:ClientAddon,IClientCommand {
         protected override string Name {get{return "Threadbound";}}
-        protected override string Version {get{return "0.3.10";}}
+        protected override string Version {get{return "0.3.12";}}
         public override bool NeedsNetwork {get{return true;}}
         public override uint ApiVersion {get{return 1;}}
         public string Trigger {get{return "/party";}}
@@ -87,7 +87,7 @@ namespace Threadbound {
         public void Connect(bool on){
             lock(gate){
                 if(on){link=new CampaignLink();error=null;}
-                cloudKey=cloudOn=false;
+                cloudKey=false;Outfit=0;
                 proposal=-1;missingSince=-1;roomAttempts=0;online=on; pending=board=null; seq=bench=lastTicket=lastRescue=lastRetry=0;confirmRetry=retryError=0;
                 Spectator.Active=false;Spectator.Current=null;notified=resting=canRest=Open=false;
             }
@@ -131,7 +131,7 @@ namespace Threadbound {
                 if(now>=next){
                     next=now+(current.Urgent?.08f:.5f);
                     var s=Readout.Sample();s.Seq=++seq;s.Pause=pause.Request;
-                    s.Cloud=cloudOn;s.ColorPick=RoomMenu.GameColor;s.SeatNumber=RoomMenu.GameSeat;
+                    s.Outfit=Outfit;s.ColorPick=RoomMenu.GameColor;s.SeatNumber=RoomMenu.GameSeat;
                     s.RetryReady=s.RetryReady && !link.PendingWrite && !Api.UiManager.ChatBox.IsOpen;
                     clock.Observe(s);
                     if(s.Pause!=0 || (board!=null && board.Pauser!=ushort.MaxValue))next=Math.Min(next,now+.18f);
@@ -216,7 +216,8 @@ namespace Threadbound {
                 default:return "Free roam";
             }
         }
-        bool cloudKey,cloudOn;
+        bool cloudKey;
+        internal byte Outfit;
         void OnApplicationFocus(bool focus){if(!focus)cloudKey=false;}
         void CloudKey(Event ev){
             if(ev.keyCode!=KeyCode.F3)return;
@@ -224,7 +225,8 @@ namespace Threadbound {
             if(ev.type!=EventType.KeyDown || cloudKey || ev.alt || ev.control || ev.shift ||
                 Api.UiManager.ChatBox.IsOpen || !Spectator.Active || board==null || board.Access!=Access.Active)return;
             cloudKey=true;
-            cloudOn=!cloudOn;next=0;ev.Use();
+            Outfit=CloakDesign.Next(Outfit,RoomMenu.Outfit(RoomMenu.GameColor,true)!=null);
+            next=0;ev.Use();
         }
         void OnGUI(){
             if(!online || Api==null){
@@ -276,7 +278,7 @@ namespace Threadbound {
             if(board!=null)foreach(var p in board.Members){
                 var previous=GUI.color;
                 GUI.color=PartyColors.For(p.ColorSlot);
-                GUI.Label(new Rect(left+14,y,175,24),RoomMenu.DisplayName(p.Name)+(p.Id==board.Self?" (you)":""),Presentation.NameStyle);
+                GUI.Label(new Rect(left+14,y,175,24),"P"+RoomMenu.NumberFor(p.ColorSlot)+"   "+RoomMenu.DisplayName(p.Name)+(p.Id==board.Self?" (you)":""),Presentation.NameStyle);
                 GUI.color=previous;
                 GUI.Label(new Rect(left+180,y,150,24),p.S.Mode==Mode.Watching?"In cocoon":p.S.Mode+"    "+p.S.Hp+"/"+p.S.Max);
                 GUI.Label(new Rect(left+14,y+15,315,22),"Act "+p.S.Act+"    "+p.Room);

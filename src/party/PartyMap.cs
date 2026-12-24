@@ -13,7 +13,11 @@ namespace Threadbound {
         readonly Dictionary<ushort,SpriteRenderer> pins=new Dictionary<ushort,SpriteRenderer>();
         readonly List<Renderer> hidden=new List<Renderer>();
         readonly List<Vector2> placed=new List<Vector2>(4);
-        Sprite dot;
+        readonly Sprite[] dots=new Sprite[4];
+        // Small high-contrast numerals remain legible when two cloaks match.
+        static readonly string[] digits={
+            "010110010010111","111001111100111","111001111001111","101101111001001"
+        };
         GameMap map;
         MethodInfo locate;
         float next;
@@ -48,12 +52,14 @@ namespace Threadbound {
                 hidden.Add(r);r.forceRenderingOff=true;
             }
         }
-        Sprite MakeDot(){
+        Sprite MakeDot(int seat){
             const int size=48;
             var t=new Texture2D(size,size,TextureFormat.RGBA32,false);
             for(int y=0;y<size;y++)for(int x=0;x<size;x++){
                 var radius=new Vector2(x-23.5f,y-23.5f).magnitude;
                 var c=radius<17?Color.white:radius<20?new Color(.09f,.09f,.12f):Color.white;
+                if(x>=16 && x<31 && y>=11 && y<36 && digits[seat][(35-y)/5*3+(x-16)/5]=='1')
+                    c=new Color(.08f,.06f,.1f);
                 c.a=Mathf.Clamp01(23-radius);t.SetPixel(x,y,c);
             }
             t.Apply(false,true);
@@ -61,15 +67,13 @@ namespace Threadbound {
         }
         void Paint(Member person,Vector2 point,GameObject original,float width){
             // Unmapped scenes return (-1000,-1000); also reject invalid floats.
-            if(!(Math.Abs(point.x)<500 && Math.Abs(point.y)<500))return;
+            if(person.ColorSlot>=4 || !(Math.Abs(point.x)<500 && Math.Abs(point.y)<500))return;
             SpriteRenderer pin;
             if(!pins.TryGetValue(person.Id,out pin) || pin==null){
-                if(dot==null)dot=MakeDot();
                 var go=new GameObject("Threadbound marker "+person.Id);
                 go.layer=original.layer;
                 go.transform.SetParent(map.transform,false);
                 pin=go.AddComponent<SpriteRenderer>();pins[person.Id]=pin;
-                pin.sprite=dot;
                 var r=original.GetComponent<Renderer>();
                 if(r!=null){pin.sortingLayerID=r.sortingLayerID;pin.sortingOrder=r.sortingOrder+4;}
             }
@@ -81,7 +85,10 @@ namespace Threadbound {
                 target=point+new Vector2(Mathf.Cos(a),Mathf.Sin(a))*width;
             }
             placed.Add(target);
-            pin.color=PartyColors.For(person.ColorSlot);
+            byte slot=person.ColorSlot;
+            int number=RoomMenu.NumberFor(slot)-1;
+            if(dots[number]==null)dots[number]=MakeDot(number);
+            pin.sprite=dots[number];pin.color=PartyColors.For(slot);
             pin.transform.localPosition=new Vector3(target.x,target.y,original.transform.localPosition.z-.02f);
             pin.transform.localScale=Vector3.one*width;
             pin.enabled=true;
@@ -124,7 +131,7 @@ namespace Threadbound {
         }
         public void Dispose(){
             Clear();
-            if(dot!=null){UnityEngine.Object.Destroy(dot.texture);UnityEngine.Object.Destroy(dot);}
+            foreach(var dot in dots)if(dot!=null){UnityEngine.Object.Destroy(dot.texture);UnityEngine.Object.Destroy(dot);}
         }
     }
 }

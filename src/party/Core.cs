@@ -15,7 +15,8 @@ namespace Threadbound {
         public byte Act, Hp, Max, BattleId, Door;
         public bool Ended,Restricted,Unmapped,RetryReady;
         public Mode Mode;
-        public bool Entrance, Safe, Engaged, Inside, Cloud;
+        public bool Entrance, Safe, Engaged, Inside;
+        public byte Outfit;
         public byte ColorPick=PartyRoom.Auto, SeatNumber;
         public bool Standing { get {return Mode==Mode.Roaming || Mode==Mode.Busy || Mode==Mode.Resting;} }
     }

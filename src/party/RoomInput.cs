@@ -11,13 +11,15 @@ namespace Threadbound {
         int column;
         void Move(int d){
             if(buttons<=0)return;
+            if(page==Page.Editor && editing!=null){AdjustEditor(d);return;}
             if(page==Page.Room && Math.Abs(d)==2){
-                // The action row comes first so Confirm keeps its usual default.
-                // Move vertically to the same column of the other row.
-                int split=0;
-                while(split<buttons && !actions[split].StartsWith("color/"))split++;
-                if(split>0 && split<buttons){
-                    selected=selected<split?Math.Min(split+selected,buttons-1):Math.Min(selected-split,split-1);
+                int studio=Array.IndexOf(actions,"design",0,buttons);
+                if(studio>=0 && studio+1<buttons){
+                    int swatch=Array.IndexOf(actions,"color/"+room.Mine.ColorSlot,0,buttons);
+                    if(swatch<0)swatch=studio+1;
+                    if(selected<studio)selected=d<0?studio:swatch;
+                    else if(selected==studio)selected=d<0?swatch:0;
+                    else selected=d<0?0:studio;
                     return;
                 }
             }
@@ -55,14 +57,24 @@ namespace Threadbound {
             if(entering){repeatAfter=now+.33f;return;}
             if(d!=0 || go || back || del || join)pad=true;
             if(back){Act("back");return;}
+            if(page==Page.Editor){
+                if(del){Act("nextink");return;}
+                if(join){Act("apply");return;}
+            }
             if(page==Page.Code && del){Act("delete");return;}
             if(page==Page.Code && join){Act("lookup");return;}
             if(d!=0 && (moved || now>=repeatAfter)){
-                Move(d);repeatAfter=now+(moved?.36f:.135f);
+                Move(d);repeatAfter=now+(moved?.32f:page==Page.Editor && editing!=null?.084f:.135f);
             }
             if(go)SelectCurrent();
+            if(page==Page.Editor && editing=="grid" && !accept && !spaceHeld)canvas.End();
+        }
+        bool spaceHeld;
+        void EndLine(){
+            spaceHeld=false;if(canvas!=null)canvas.End();
         }
         bool Key(Event ev){
+            if(page==Page.Editor && ev.type==EventType.KeyUp && (ev.keyCode==KeyCode.Space || ev.keyCode==KeyCode.Return || ev.keyCode==KeyCode.KeypadEnter)){EndLine();ev.Use();return true;}
             if(ev.type==EventType.MouseDown || ev.type==EventType.MouseMove)pad=false;
             if(ev.type!=EventType.KeyDown || Time.realtimeSinceStartup<acceptAfter)return false;
             var k=ev.keyCode;
@@ -73,6 +85,11 @@ namespace Threadbound {
             else if(k==KeyCode.DownArrow)Move(2);
             else if(k==KeyCode.LeftArrow)Move(-1);
             else if(k==KeyCode.RightArrow)Move(1);
+            else if(page==Page.Editor && ev.control && k==KeyCode.Z)Act("undo");
+            else if(page==Page.Editor && ev.control && k==KeyCode.Y)Act("redo");
+            else if(page==Page.Editor && editing=="grid" && (k==KeyCode.Space || k==KeyCode.Return || k==KeyCode.KeypadEnter)){
+                if(!spaceHeld){spaceHeld=true;Act("grid");}
+            }
             else if(page==Page.Code && k==KeyCode.Backspace)Act("delete");
             else if(page==Page.Code && (k==KeyCode.Return || k==KeyCode.KeypadEnter))Act("lookup");
             else if(page==Page.Code && ev.control && k==KeyCode.V){

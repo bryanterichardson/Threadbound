@@ -1,6 +1,5 @@
 using System;
 using System.Linq;
-using System.Reflection;
 using HarmonyLib;
 using SSMP.Api.Client;
 using Steamworks;
@@ -8,7 +7,7 @@ using UnityEngine;
 using MP=SSMP.Game.SteamManager;
 namespace Threadbound {
     public sealed partial class RoomMenu:MonoBehaviour {
-        enum Page { Closed, Home, Code, Lookup, Busy, Room, Slots, Connecting, Playing }
+        enum Page { Closed, Home, Code, Lookup, Busy, Editor, Room, Slots, Connecting, Playing }
         static RoomMenu current;
         Page page;
         IClientApi api;
@@ -17,6 +16,15 @@ namespace Threadbound {
         PartyRoom room;
         bool lateJoin;
         byte pick=PartyRoom.Auto;
+        CloakDesign design;
+        static byte LiveNumber {get{return (byte)(GameSeat>4?GameSeat-4:GameSeat);}}
+        internal static int NumberFor(byte slot){
+            if(current!=null && current.room!=null){
+                foreach(var person in current.room.People)
+                    if(person.ColorSlot==slot && person.Number!=0)return person.Number;
+            }
+            return slot+1;
+        }
         internal static byte GameColor=PartyRoom.Auto,GameSeat;
         string status="";
         float next,deadline;
@@ -32,6 +40,17 @@ namespace Threadbound {
             return candidates[0].Name.Replace("<","").Replace(">","");
         }
         public static string Code {get{return current!=null && current.room!=null?JoinCode.Format(current.room.Lobby):"";}}
+        internal static CloakDesign Outfit(byte slot,bool self){
+            if(current==null || current.room==null || slot>=4)return null;
+            if(self)return current.room.Mine.UseAuto?null:current.design;
+            Seat owner=null;
+            foreach(var seat in current.room.People){
+                if(seat.Id==current.room.Self || seat.Pinned!=slot)continue;
+                if(owner!=null)return null;
+                owner=seat;
+            }
+            return owner==null || owner.UseAuto?null:owner.Design;
+        }
         public void Install(IClientApi client){
             current=this;api=client;ui=api.UiManager;
             var h=new Harmony("threadbound.steamroom");
@@ -63,6 +82,7 @@ namespace Threadbound {
         object Call(string name,params object[] args){return AccessTools.Method(ui.GetType(),name).Invoke(ui,args);}
         void Switch(Page value){
             if(page==value)return;
+            if(page==Page.Editor)EndEditor();
             bool was=Visible;page=value;selected=buttons=0;status="";next=0;acceptAfter=Time.realtimeSinceStartup+.25f;
             if(Visible && !was){oldCursor=Cursor.visible;Cursor.visible=true;}
             if(!Visible && was)Cursor.visible=oldCursor;
@@ -70,7 +90,7 @@ namespace Threadbound {
         }
         void Open(){
             if(page==Page.Slots && room!=null && room.Host){
-                Service.SetColor(pick,false);Service.SetPhase("wait");Switch(Page.Room);return;
+                Service.SetAppearance(pick,design);Service.SetPhase("wait");Switch(Page.Room);return;
             }
             if(page==Page.Connecting || (page==Page.Playing && room!=null && !room.Host))Clear();
             Switch(Page.Home);
@@ -87,12 +107,14 @@ namespace Threadbound {
             if(page==Page.Home){Close();Call("HandlePauseKey");}
             else if(page==Page.Code)Switch(Page.Home);
             else if(page==Page.Lookup)Switch(Page.Code);
+            else if(page==Page.Editor)Switch(Page.Room);
             else if(page==Page.Room || page==Page.Busy)Home("");
         }
         void Begin(ulong lobby){
             if(!Service.Available){status="Start Steam in online mode first.";return;}
             Switch(Page.Busy);deadline=Time.realtimeSinceStartup+18;
             GameColor=pick=PartyRoom.Auto;GameSeat=0;lateJoin=false;
+            design=LoadDesign();
             creating=lobby==0;ready=false;expectedOwner=0;
             if(creating)Service.Create();
             else{
@@ -110,26 +132,33 @@ namespace Threadbound {
             if(current==null || current.page!=Page.Playing || current.room==null ||
                slot>=4 || slot==GameColor)return;
             GameColor=slot;
-            try{current.Service.SetColor(slot,true);}
+            try{current.Service.SetAppearance(slot,current.design,LiveNumber);}
             catch(Exception){Debug.LogWarning("Threadbound could not refresh the lobby color.");}
         }
         void RefreshColors(PartyRoom snapshot){
-            // Local input is newer than the cached Steam echo of our own metadata.
             var me=snapshot.Mine;
-            me.Pick=pick;me.Playing=false;
+            me.Design=design;me.Pinned=pick;me.LiveNumber=0;
             snapshot.AssignColors();
-            if(pick!=PartyRoom.Auto && !me.Claimed){
-                pick=PartyRoom.Auto;me.Pick=pick;
-                Service.SetColor(pick,false);
-                status="Color taken. You’re now "+ColorName(me.ColorSlot)+".";
+            if(pick<4 && me.ColorSlot!=pick){
+                pick=me.Pinned=PartyRoom.Auto;
+                Service.SetAppearance(pick,design);
+                status="That color was taken. You have the next free color.";
+            }
+            if(me.UseAuto){
+                // Only a simultaneous claim or a preset from a previous lobby
+                // can reach this path. Keep the saved preset intact for next time.
+                design=me.Design=null;
+                Service.SetAppearance(pick,null);
+                status="That solid is taken. Your preset is still available.";
             }
         }
-        bool CanPick {get{return room!=null && (room.Phase=="wait" || (lateJoin && room.Phase=="live"));}}
+        bool CanEdit {get{return room!=null && (room.Phase=="wait" || (lateJoin && room.Phase=="live"));}}
         void PickColor(byte slot){
-            if(!CanPick || !room.Available(slot))return;
-            pick=pick==slot?PartyRoom.Auto:slot;
-            Service.SetColor(pick,false);
-            status="";RefreshColors(room);next=0;
+            if(!CanEdit || !room.Available(slot))return;
+            pick=slot;
+            if(ready && !room.Host){ready=false;Service.SetReady(false);}
+            Service.SetAppearance(pick,design);
+            RefreshColors(room);next=0;status="";
         }
         void JoinLive(){
             Switch(Page.Connecting);deadline=Time.realtimeSinceStartup+25;Connect(false);
@@ -150,8 +179,8 @@ namespace Threadbound {
             GameColor=room.Mine.ColorSlot;
             // Ranks 1–4 belong to the starting lobby. Friends joining a live
             // campaign use 5–8 so simultaneous late picks still use P1–P4 order.
-            GameSeat=(byte)((lateJoin?5:1)+Array.IndexOf(room.People,room.Mine));
-            Service.SetColor(GameColor,true);
+            GameSeat=(byte)((lateJoin?4:0)+room.Mine.Number);
+            Service.SetAppearance(GameColor,design,LiveNumber);
             string method=host?"OnStartHostRequested":"OnConnectRequested";
             var action=AccessTools.Method(ui.GetType(),method);
             object transport=Enum.Parse(action.GetParameters()[3].ParameterType,"Steam");
@@ -180,8 +209,14 @@ namespace Threadbound {
             if(now<next)return;
             next=now+.3f;
             if((page==Page.Home || page==Page.Closed) && room==null && MP.IsInLobby){Service.Leave();return;}
-            if(page==Page.Playing && room!=null && Service.Available && MP.IsInLobby){
-                try{var live=Service.Read();if(live!=null && live.Complete && live.Owner==expectedOwner)room=live;}catch{Close();}
+            if(page==Page.Playing && room!=null && Service.Available){
+                try{
+                    var live=Service.Read();
+                    if(live!=null && live.Complete && live.Owner==expectedOwner){
+                        live.Mine.Pinned=GameColor;live.Mine.LiveNumber=LiveNumber;live.Mine.Design=design;
+                        live.AssignColors();room=live;
+                    }
+                }catch{Close();}
                 return;
             }
             if(page==Page.Lookup){
@@ -190,7 +225,7 @@ namespace Threadbound {
                 else if(now>=deadline){Switch(Page.Code);status="No match. Check the code, host friendship and mod version.";}
                 return;
             }
-            if(page!=Page.Busy && page!=Page.Room && page!=Page.Connecting)return;
+            if(page!=Page.Busy && page!=Page.Room && page!=Page.Editor && page!=Page.Connecting)return;
             if(!Service.Available){Home("Steam disconnected. Reconnect and try again.");return;}
             if(page==Page.Connecting){
                 if(now>=deadline){api.ClientManager.Disconnect();Home("Could not reach the host. Try joining again.");}
@@ -198,7 +233,7 @@ namespace Threadbound {
             }
             var snapshot=Service.Read();
             if(snapshot==null || !snapshot.Complete){
-                if(page==Page.Room || now>deadline)Home("Party unavailable. Check the code with your host.");
+                if(page!=Page.Busy || now>deadline)Home("Party unavailable. Check the code with your host.");
                 return;
             }
             if(snapshot.Host!=creating || (expectedOwner!=0 && snapshot.Owner!=expectedOwner)){
@@ -208,13 +243,15 @@ namespace Threadbound {
                 Service.SetPhase("wait");snapshot.Phase="wait";
             }
             if(snapshot.Phase!="wait" && snapshot.Phase!="slots" && snapshot.Phase!="live"){
-                if(page==Page.Room || now>deadline)Home("This party needs the same Threadbound version.");
+                if(page!=Page.Busy || now>deadline)Home("This party needs the same Threadbound version.");
                 return;
             }
+            if(page==Page.Busy)Service.SetAppearance(pick,design);
             if(page==Page.Busy)lateJoin=!snapshot.Host && snapshot.Phase!="wait";
             if(snapshot.Phase=="wait")lateJoin=false;
             RefreshColors(snapshot);
             expectedOwner=snapshot.Owner;room=snapshot;
+            if(page==Page.Editor && CanEdit)return;
             if(page!=Page.Room)Switch(Page.Room);
             if(!room.Host && room.Phase=="live" && !lateJoin)JoinLive();
         }
@@ -223,12 +260,14 @@ namespace Threadbound {
         }
         void Recover(Exception e){
             Debug.LogWarning("Threadbound room error "+e);
+            if(page==Page.Editor){Switch(Page.Room);status="Editor unavailable. Your previous cloak is still selected.";return;}
             try{Home("Couldn't open the party. Check Steam and try again.");}
             catch{Switch(Page.Closed);}
         }
         void Act(string action){
             try{
-                if(action=="back")Back();
+                if(page==Page.Editor)EditorAction(action);
+                else if(action=="back")Back();
                 else if(action=="host" && page==Page.Home)Begin(0);
                 else if(action=="code" && page==Page.Home){typed="";Switch(Page.Code);}
                 else if(action=="copy" && room!=null){GUIUtility.systemCopyBuffer=Code;status="Party code copied.";}
@@ -244,9 +283,11 @@ namespace Threadbound {
                     if(match!=0)Begin(match);
                 }
                 else if(page==Page.Room && action.StartsWith("color/"))PickColor(byte.Parse(action.Substring(6)));
+                else if(action=="design" && page==Page.Room && CanEdit)BeginEditor();
                 else if(page==Page.Room && action=="enter" && lateJoin && !room.Host && room.Phase=="live")JoinLive();
                 else if(action=="start" && page==Page.Room && room.Host)StartParty();
                 else if(action=="ready" && page==Page.Room && !room.Host && room.Phase=="wait"){
+                    if(!ready && pick>=4)PickColor(room.Mine.ColorSlot);
                     ready=!ready;Service.SetReady(ready);
                 }
             }catch(Exception e){Recover(e);}

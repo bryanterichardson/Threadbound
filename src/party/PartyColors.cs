@@ -13,8 +13,11 @@ namespace Threadbound {
         sealed class Mark {
             public tk2dSprite Sprite;
             public Color Original,Applied;
-            public bool Used,Cloud;
-            public byte Slot;
+            public bool Used,Overlay;
+            public CloakDesign Design;
+            public byte Slot,Variant;
+            public tk2dSpriteAnimator Animator;
+            public float WarmUntil;
             static bool Same(Color a,Color b){
                 return Mathf.Abs(a.r-b.r)<.006f && Mathf.Abs(a.g-b.g)<.006f && Mathf.Abs(a.b-b.b)<.006f;
             }
@@ -31,16 +34,19 @@ namespace Threadbound {
         }
         readonly List<Mark> marks=new List<Mark>();
         readonly CloudCloak cloak=new CloudCloak();
-        bool drawing;
         float next;
         bool disabled;
         public void Clear(){
             foreach(var m in marks)m.Release();
-            marks.Clear();drawing=false;cloak.Clear();
+            marks.Clear();cloak.Clear();
         }
-        void DrawCloaks(){
-            if(!drawing)return;
-            foreach(var mark in marks)if(mark.Cloud)cloak.Draw(mark.Sprite,mark.Slot);
+        void DrawCloaks(float now){
+            foreach(var mark in marks){
+                mark.Paint();
+                if(mark.Overlay)cloak.Draw(mark.Sprite,mark.Slot,mark.Design,mark.Variant);
+            }
+            // Live poses get first use of the upload budget.
+            foreach(var mark in marks)if(mark.Overlay || now<mark.WarmUntil)cloak.Warm(mark.Sprite,mark.Animator);
         }
         public void Tick(Panel panel,Board b,float now){
             if(disabled)return;
@@ -49,9 +55,8 @@ namespace Threadbound {
                     if(marks.Count>0)Clear();
                     return;
                 }
-                if(now<next){DrawCloaks();return;}
+                if(now<next){DrawCloaks(now);return;}
                 next=now+.15f;
-                bool any=false;
                 foreach(var m in marks)m.Used=false;
                 foreach(var member in b.Members){
                     bool self=member.Id==b.Self;
@@ -67,18 +72,21 @@ namespace Threadbound {
                         mark.Release();marks.Remove(mark);mark=null;
                     }
                     if(mark==null){
-                        mark=new Mark{Sprite=sprite,Original=Color.white,
-                            Applied=tint};
+                        mark=new Mark{Sprite=sprite,Animator=sprite.GetComponent<tk2dSpriteAnimator>(),Original=Color.white,
+                            Applied=tint,WarmUntil=now+1f};
                         marks.Add(mark);
                     }
-                    mark.Cloud=member.S.Cloud && member.S.Standing && member.ColorSlot<4;
+                    byte outfit=self?panel.Outfit:member.S.Outfit;
+                    var saved=RoomMenu.Outfit(member.ColorSlot,self);
+                    if(saved==null)mark.WarmUntil=0;
+                    mark.Design=outfit==1?saved:null;
+                    mark.Overlay=(outfit>=2 || mark.Design!=null) && member.S.Standing && member.ColorSlot<4;
+                    mark.Variant=(byte)((member.ColorSlot+Math.Max(0,outfit-2))%4);
                     mark.Slot=member.ColorSlot;
-                    any|=mark.Cloud;
                     mark.Used=true;mark.Paint();
                 }
                 for(int i=marks.Count-1;i>=0;i--)if(!marks[i].Used){marks[i].Release();marks.RemoveAt(i);}
-                if(!any && drawing)cloak.Clear();
-                drawing=any;DrawCloaks();
+                DrawCloaks(now);
             }catch(Exception e){
                 disabled=true;Debug.LogWarning("Threadbound colors unavailable: "+e.Message);
                 Clear();

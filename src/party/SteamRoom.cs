@@ -9,34 +9,68 @@ namespace Threadbound {
         public ulong Id;
         public string Name;
         public bool Ready;
-        public byte Pick=PartyRoom.Auto, ColorSlot;
-        public bool Playing, Claimed;
+        public byte Pinned=PartyRoom.Auto, ColorSlot, Number, LiveNumber;
+        public CloakDesign Design;
+        public bool UseAuto;
+        public void ReadAppearance(string value){
+            Pinned=PartyRoom.Auto;LiveNumber=0;Design=null;
+            if(String.IsNullOrEmpty(value) || (value.Length!=1 && value.Length!=1+CloakDesign.Size))return;
+            if(value[0]>='A' && value[0]<='T'){
+                int state=value[0]-'A';
+                Pinned=(byte)(state%4);LiveNumber=(byte)(state/4);
+            }else if(value[0]!='-')return;
+            if(value.Length>1)Design=CloakDesign.Parse(value.Substring(1));
+        }
+        public static string Appearance(byte slot,CloakDesign design,byte number=0){
+            char tag=slot<4 && number<=4?(char)('A'+number*4+slot):'-';
+            return tag+(design==null?"":design.Code);
+        }
     }
     public sealed class PartyRoom {
         public const byte Auto=255;
         public ulong Lobby,Owner,Self;
         public Seat Mine {get{return People.First(s=>s.Id==Self);}}
-        public Seat Holder(byte slot){return People.FirstOrDefault(s=>s.Claimed && s.ColorSlot==slot);}
+        public Seat Holder(byte slot){
+            return People.FirstOrDefault(p=>p.Pinned==slot && p.ColorSlot==slot);
+        }
         public bool Available(byte slot){
             var holder=Holder(slot);
             return slot<4 && (holder==null || holder.Id==Self);
         }
+        // Preserve live numbers across late joins. Waiting players may take
+        // any unclaimed swatch, even when all four seats are occupied.
         public void AssignColors(){
             if(!Complete)return;
-            // Every lobby sees the same numbers regardless of its local Steam enumeration.
             People=People.OrderByDescending(p=>p.Id==Owner).ThenBy(p=>p.Id).ToArray();
-            int used=0;
-            foreach(var p in People.OrderByDescending(s=>s.Playing)){
-                p.Claimed=p.Pick<4 && (used&(1<<p.Pick))==0;
-                if(!p.Claimed)continue;
-                p.ColorSlot=p.Pick;used|=1<<p.Pick;
+            int numbers=0,colors=0;
+            foreach(var p in People){
+                p.Number=0;p.ColorSlot=Auto;
+                if(p.LiveNumber==0 || p.LiveNumber>4 || (numbers&(1<<p.LiveNumber))!=0)continue;
+                p.Number=p.LiveNumber;numbers|=1<<p.Number;
             }
-            // Only explicit picks are locked. Even a full party can customize its colors.
-            foreach(var p in People.Where(s=>!s.Claimed)){
+            foreach(var p in People){
+                if(p.Number!=0)continue;
+                byte number=1;
+                while((numbers&(1<<number))!=0)number++;
+                p.Number=number;numbers|=1<<number;
+            }
+            People=People.OrderBy(p=>p.Number).ToArray();
+            foreach(var p in People.OrderByDescending(x=>x.LiveNumber!=0)){
+                if(p.Pinned>=4 || (colors&(1<<p.Pinned))!=0)continue;
+                p.ColorSlot=p.Pinned;colors|=1<<p.Pinned;
+            }
+            foreach(var p in People){
+                if(p.ColorSlot!=Auto)continue;
                 byte slot=0;
-                while((used&(1<<slot))!=0)slot++;
-                p.ColorSlot=slot;used|=1<<slot;
+                while((colors&(1<<slot))!=0)slot++;
+                p.ColorSlot=slot;colors|=1<<slot;
             }
+            var solids=new HashSet<uint>();
+            foreach(var p in People.OrderByDescending(x=>x.LiveNumber!=0))
+                p.UseAuto=p.Design!=null && p.Design.Solid && !solids.Add(p.Design.Fabric);
+        }
+        public bool Taken(uint rgb){
+            return People.Any(p=>p.Id!=Self && p.Design!=null && p.Design.Solid && p.Design.Fabric==rgb);
         }
         public string Phase;
         public Seat[] People=new Seat[0];
@@ -68,12 +102,12 @@ namespace Threadbound {
         void Leave();
         void SetPhase(string phase);
         void SetReady(bool ready);
-        void SetColor(byte slot,bool playing);
+        void SetAppearance(byte slot,CloakDesign design,byte number=0);
         PartyRoom Read();
         ulong FindCode(string code,bool request);
     }
     sealed class SteamRoom : IRoomService {
-        const string Tag="threadbound0310", State="tb0310phase", Ready="tb0310ready", ColorKey="tb0310color";
+        const string Tag="threadbound0312", State="tb0312phase", Ready="tb0312ready", StyleKey="tb0312cloak";
         static readonly System.Reflection.MethodInfo getLobby=AccessTools.PropertyGetter(typeof(MP),"CurrentLobbyId");
         static CSteamID Lobby { get{return (CSteamID)getLobby.Invoke(null,null);} }
         public bool Available {get{return MP.IsInitialized && SteamUser.BLoggedOn();}}
@@ -88,15 +122,8 @@ namespace Threadbound {
             if(phase=="wait" || phase=="live")MP.SetLobbyReady(true);
         }
         public void SetReady(bool ready){SteamMatchmaking.SetLobbyMemberData(Lobby,Ready,ready?"1":"0");}
-        public void SetColor(byte slot,bool playing){
-            var value=slot<4?(playing?"live":"pick")+slot:"auto";
-            SteamMatchmaking.SetLobbyMemberData(Lobby,ColorKey,value);
-        }
-        public static void ReadColor(Seat seat,string value){
-            if(value==null || value.Length!=5 || value[4]<'0' || value[4]>'3')return;
-            string kind=value.Substring(0,4);
-            if(kind!="live" && kind!="pick")return;
-            seat.Pick=(byte)(value[4]-'0');seat.Playing=kind=="live";
+        public void SetAppearance(byte slot,CloakDesign design,byte number=0){
+            SteamMatchmaking.SetLobbyMemberData(Lobby,StyleKey,Seat.Appearance(slot,design,number));
         }
         public static bool IsFriend(CSteamID id){return SteamFriends.GetFriendRelationship(id)==EFriendRelationship.k_EFriendRelationshipFriend;}
         public static bool InParty(CSteamID id){
@@ -124,7 +151,7 @@ namespace Threadbound {
                 var id=SteamMatchmaking.GetLobbyMemberByIndex(l,i);
                 list.Add(new Seat{Id=id.m_SteamID,Name=id==me?Name:SteamFriends.GetFriendPersonaName(id),
                     Ready=id==owner || SteamMatchmaking.GetLobbyMemberData(l,id,Ready)=="1"});
-                ReadColor(list[list.Count-1],SteamMatchmaking.GetLobbyMemberData(l,id,ColorKey));
+                list[list.Count-1].ReadAppearance(SteamMatchmaking.GetLobbyMemberData(l,id,StyleKey));
             }
             r.People=list.OrderByDescending(s=>s.Id==r.Owner).ToArray();
             return r;

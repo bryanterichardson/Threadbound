@@ -59,9 +59,13 @@ namespace Threadbound {
         public static IPacketData Factory(Message id){return new Wire();}
         static void WriteState(IPacket p,State s){
             p.Write(s.Pause);p.Write(s.Seq);p.Write(s.Flags);p.Write(s.Bench);p.Write(s.Act);p.Write(s.Hp);p.Write(s.Max);
-            p.Write((byte)s.Mode);p.Write(s.Entrance);p.Write(s.Safe);p.Write(s.Engaged);p.Write(s.Inside);p.Write(s.BattleId);p.Write(s.Door);p.Write(s.Ended);p.Write(s.Restricted);p.Write(s.Unmapped);p.Write(s.RetryReady);p.Write(s.Cloud);
+            p.Write((byte)s.Mode);p.Write(s.Entrance);p.Write(s.Safe);p.Write(s.Engaged);p.Write(s.Inside);p.Write(s.BattleId);p.Write(s.Door);p.Write(s.Ended);p.Write(s.Restricted);p.Write(s.Unmapped);p.Write(s.RetryReady);p.Write(s.Outfit);
         }
-        static State ReadState(IPacket p){return new State{Pause=p.ReadUInt(),Seq=p.ReadUInt(),Flags=p.ReadUInt(),Bench=p.ReadUInt(),Act=p.ReadByte(),Hp=p.ReadByte(),Max=p.ReadByte(),Mode=(Mode)p.ReadByte(),Entrance=p.ReadBool(),Safe=p.ReadBool(),Engaged=p.ReadBool(),Inside=p.ReadBool(),BattleId=p.ReadByte(),Door=p.ReadByte(),Ended=p.ReadBool(),Restricted=p.ReadBool(),Unmapped=p.ReadBool(),RetryReady=p.ReadBool(),Cloud=p.ReadBool()};}
+        static byte ReadOutfit(IPacket p){
+            var value=p.ReadByte();
+            return value<=5?value:(byte)0;
+        }
+        static State ReadState(IPacket p){return new State{Pause=p.ReadUInt(),Seq=p.ReadUInt(),Flags=p.ReadUInt(),Bench=p.ReadUInt(),Act=p.ReadByte(),Hp=p.ReadByte(),Max=p.ReadByte(),Mode=(Mode)p.ReadByte(),Entrance=p.ReadBool(),Safe=p.ReadBool(),Engaged=p.ReadBool(),Inside=p.ReadBool(),BattleId=p.ReadByte(),Door=p.ReadByte(),Ended=p.ReadBool(),Restricted=p.ReadBool(),Unmapped=p.ReadBool(),RetryReady=p.ReadBool(),Outfit=ReadOutfit(p)};}
         static void WriteSeat(IPacket p,BenchPoint seat){
             p.Write(seat!=null);
             if(seat!=null){p.Write(seat.Room);p.Write(seat.Marker);}
@@ -92,7 +96,7 @@ namespace Threadbound {
     }
     public sealed class Host:ServerAddon {
         protected override string Name {get{return "Threadbound";}}
-        protected override string Version {get{return "0.3.10";}}
+        protected override string Version {get{return "0.3.12";}}
         public override bool NeedsNetwork {get{return true;}}
         public override uint ApiVersion {get{return 1;}}
         readonly object gate=new object();

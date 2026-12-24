@@ -37,17 +37,30 @@ namespace Threadbound {
                 choice=action;ev.Use();
             }
         }
-        static readonly string[] ColorNames={"Sky","Amber","Mint","Violet"};
-        static string ColorName(byte slot){return slot<4?ColorNames[slot]:"Auto";}
-        void DrawColors(){
-            Label(320,389,230,27,"Cloak color",17,Gold);
-            Label(495,389,465,27,pick==PartyRoom.Auto?"Pick a color or keep Auto.":"Choose your color again for Auto.",16,Muted,TextAnchor.MiddleRight);
-            for(byte i=0;i<4;i++){
-                int x=320+i*162;
-                var holder=room.Holder(i);
-                string tag=holder==null?"":holder.Id==room.Self?"  ·  You":"  ·  P"+(Array.IndexOf(room.People,holder)+1);
-                Button(x,419,154,ColorName(i)+tag,"color/"+i,CanPick && room.Available(i));
-                Fill(x,419,154,5,PartyColors.For(i));
+        void Swatch(Seat person,int slot,int x,int y){
+            bool mine=person.Id==room.Self;
+            bool chosen=person.ColorSlot==slot;
+            bool locked=mine && !room.Available((byte)slot);
+            bool active=mine && CanEdit && !locked;
+            int n=active?buttons++:-1;
+            if(active)actions[n]="color/"+slot;
+            if(indexing)return;
+            var ev=Event.current;
+            var box=new Rect(x,y,36,32);
+            bool hover=active && box.Contains(ev.mousePosition);
+            if(hover && ev.type==EventType.MouseMove)selected=n;
+            var dye=PartyColors.For((byte)slot);
+            Fill(x,y,36,32,Color.Lerp(Ink,dye,chosen?1f:active?.69f:.18f));
+            if(chosen){
+                Border(new Rect(x-2,y-2,40,36),Color.white,2);
+                Fill(x+13,y+11,10,10,Ink);
+            }
+            if(locked){
+                Fill(x+13,y+15,10,8,Muted);Border(new Rect(x+16,y+11,4,6),Muted,2);
+            }
+            if(active && (selected==n || (hover && !pad)))Border(new Rect(x-4,y-4,44,40),Gold,2);
+            if(hover && ev.type==EventType.MouseDown && ev.button==0 && Time.realtimeSinceStartup>=acceptAfter){
+                choice=actions[n];ev.Use();
             }
         }
         void IndexActions(){
@@ -57,6 +70,7 @@ namespace Threadbound {
             try{Draw();if(selected>=buttons)selected=0;}finally{indexing=false;}
         }
         void Draw(){
+            if(page==Page.Editor){DrawEditor();return;}
             Fill(0,0,1280,720,new Color(.035f,.03f,.06f,.81f));
             Fill(276,76,728,568,Ink);Fill(276,76,728,2,Gold);Fill(276,642,728,2,Gold);
             Label(320,102,290,28,"T H R E A D B O U N D",16,Gold);
@@ -83,30 +97,33 @@ namespace Threadbound {
                 case Page.Room:
                     Label(320,219,290,38,"PARTY CODE   "+Code,22,Mint);
                     Label(640,219,320,38,"Steam friends only     "+room.People.Length+" / 4",17,Muted,TextAnchor.MiddleRight);
-                    int row=256,number=1;
+                    // Register the primary action first so a controller can ready up immediately.
+                    if(room.Host)Button(320,543,280,room.People.Length==1?"Start alone":"Start together","start",room.CanStart);
+                    else if(lateJoin && room.Phase=="live")Button(320,543,280,"Join party","enter");
+                    else Button(320,543,280,ready?"Unready":"Ready up","ready",room.Phase=="wait");
+                    Button(612,543,215,"Copy party code","copy");Button(839,543,121,"Leave","back");
+                    Button(320,452,216,"Design cloak","design",CanEdit);
+                    Label(552,452,415,48,design==null?"Optional. Choose a color in your row.":"Design saved. Press F3 in game to wear it.",17,Muted);
+                    int row=258;
                     foreach(var p in room.People){
-                        var color=PartyColors.For(p.ColorSlot);
-                        Fill(320,row+8,15,15,color);
-                        Label(345,row,335,31,"P"+number+"   "+p.Name+(p.Id==room.Self?"  (you)":""),18,Color.white);
-                        Label(685,row,155,31,ColorName(p.ColorSlot)+(p.Claimed?"":"  ·  Auto"),17,color);
-                        Label(840,row,120,31,p.Id==room.Owner?"Host":p.Ready?"Ready":"Waiting",17,p.Ready?Mint:Muted,TextAnchor.MiddleRight);
-                        row+=32;number++;
+                        bool mine=p.Id==room.Self;
+                        if(mine)Fill(312,row,656,46,new Color(.145f,.128f,.185f));
+                        Label(322,row,48,46,"P"+p.Number,20,PartyColors.For(p.ColorSlot));
+                        Label(372,row,mine?188:253,46,p.Name,18,Color.white);
+                        if(mine)Label(563,row,60,46,"YOU",15,Gold,TextAnchor.MiddleRight);
+                        for(int n=0;n<4;n++)Swatch(p,n,641+n*49,row+7);
+                        Label(841,row,114,46,p.Id==room.Owner?"Host":p.Ready?"Ready":"Waiting",17,p.Ready?Mint:Muted,TextAnchor.MiddleRight);
+                        row+=47;
                     }
                     string hint=room.Host?(room.People.Length==1?"Share your code or start alone. Friends can join later.":room.CanStart?"Everyone is ready. Choose your campaign save next.":"Waiting for everyone to ready up.") :
                         room.Phase=="slots"?"Host is choosing a save. Your save selection opens next.":ready?"Ready. Waiting for the host to start.":"Ready up when you want to play.";
-                    if(lateJoin && room.Phase=="live")hint="Party in progress. Pick a color, then join.";
-                    Label(320,473,640,35,hint,18,Muted);
-                    if(room.Host){
-                        Button(320,528,300,room.People.Length==1?"Start alone":"Start together","start",room.CanStart);
-                    }else if(lateJoin && room.Phase=="live")Button(320,528,300,"Join party","enter");
-                    else Button(320,528,300,ready?"Unready":"Ready up","ready",room.Phase=="wait");
-                    Button(632,528,205,"Copy party code","copy");Button(849,528,111,"Leave","back");
-                    DrawColors();break;
+                    if(lateJoin && room.Phase=="live")hint="Party in progress. Join when you’re ready.";
+                    Label(320,502,640,36,hint,17,Muted);break;
                 default:
                     Label(320,290,640,42,"Connecting through Steam…",21,Muted);
                     Button(320,528,190,"Cancel","back");break;
             }
-            Label(320,590,645,32,status!=""?status:pad?(page==Page.Code?"D-pad  Move      A  Type      X  Delete      Y  Join      B  Back":"D-pad or stick  Move      A  Confirm      B  Back"):page==Page.Code?"Type or paste code      Enter  Join      Esc  Back":"Arrow keys  Select      Enter  Confirm      Esc  Back",16,status!=""?Gold:Muted);
+            Label(320,597,645,32,status!=""?status:pad?(page==Page.Code?"D-pad  Move      A  Type      X  Delete      Y  Join      B  Back":"D-pad or stick  Move      A  Confirm      B  Back"):page==Page.Code?"Type or paste code      Enter  Join      Esc  Back":"Arrow keys  Select      Enter  Confirm      Esc  Back",16,status!=""?Gold:Muted);
         }
         void OnGUI(){
             if(!Visible){
