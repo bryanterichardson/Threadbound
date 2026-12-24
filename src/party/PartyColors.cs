@@ -29,11 +29,13 @@ namespace Threadbound {
             }
         }
         readonly List<Mark> marks=new List<Mark>();
+        readonly CloudCloak cloak=new CloudCloak();
+        tk2dSprite leader;
         float next;
         bool disabled;
         public void Clear(){
             foreach(var m in marks)m.Release();
-            marks.Clear();
+            marks.Clear();leader=null;cloak.Clear();
         }
         public void Tick(Panel panel,Board b,float now){
             if(disabled)return;
@@ -42,7 +44,9 @@ namespace Threadbound {
                     if(marks.Count>0)Clear();
                     return;
                 }
-                if(now<next)return;
+                if(b.Cloaked==ushort.MaxValue && leader!=null){leader=null;cloak.Clear();}
+                if(now<next){if(leader!=null)cloak.Draw(leader);return;}
+                leader=null;
                 next=now+.15f;
                 foreach(var m in marks)m.Used=false;
                 foreach(var member in b.Members){
@@ -53,6 +57,7 @@ namespace Threadbound {
                     if(root==null || !root.activeInHierarchy)continue;
                     var sprite=root.GetComponent<tk2dSprite>();
                     if(sprite==null)continue;
+                    if(b.Cloaked!=ushort.MaxValue && member.Id==b.Cloaked && member.S.Standing)leader=sprite;
                     var mark=marks.Find(x=>x.Sprite==sprite);
                     Color tint=For(member.ColorSlot);
                     if(mark!=null && mark.Applied!=tint){
@@ -65,6 +70,7 @@ namespace Threadbound {
                     }
                     mark.Used=true;mark.Paint();
                 }
+                if(leader!=null)cloak.Draw(leader);else cloak.Clear();
                 for(int i=marks.Count-1;i>=0;i--)if(!marks[i].Used){marks[i].Release();marks.RemoveAt(i);}
             }catch(Exception e){
                 disabled=true;Debug.LogWarning("Threadbound colors unavailable: "+e.Message);

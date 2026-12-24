@@ -213,6 +213,16 @@ namespace Threadbound {
                 default:return "Free roam";
             }
         }
+        bool cloudKey;
+        void OnApplicationFocus(bool focus){if(!focus)cloudKey=false;}
+        void CloudKey(Event ev){
+            if(ev.keyCode!=KeyCode.F3)return;
+            if(ev.type==EventType.KeyUp){cloudKey=false;return;}
+            if(ev.type!=EventType.KeyDown || cloudKey || ev.alt || ev.control || ev.shift ||
+                Api.UiManager.ChatBox.IsOpen || !Spectator.Active || board==null || board.Access!=Access.Active)return;
+            cloudKey=true;
+            if(Host.ToggleCloak(board.Self))ev.Use();
+        }
         void OnGUI(){
             if(RoomMenu.Picker)return;
             if(!online || Api==null){
@@ -222,6 +232,7 @@ namespace Threadbound {
             view.Draw();
             if(link!=null && link.Until>Time.realtimeSinceStartup)GUI.Box(new Rect(15,54,360,30),link.Notice);
             var ev=Event.current;
+            CloudKey(ev);
             if(ev.type==EventType.KeyDown && !Api.UiManager.ChatBox.IsOpen){
                 if(ev.keyCode==KeyCode.F6){Open=!Open;ev.Use();}
                 else if(ev.keyCode==KeyCode.F7 && Spectator.Watching){view.Cycle(board);ev.Use();}

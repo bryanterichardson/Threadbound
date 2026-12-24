@@ -32,7 +32,7 @@ namespace Threadbound {
     }
     public class Board {
         public uint Serial, Rescue, Ticket, Dismissed, RestSerial, Retry;
-        public ushort Pauser=ushort.MaxValue;
+        public ushort Cloaked=ushort.MaxValue, Pauser=ushort.MaxValue;
         public Access Access;
         public Progress World;
         public Funds Money;
@@ -67,6 +67,7 @@ namespace Threadbound {
         uint restSerial;
         public Func<BenchPoint,bool> KnownSeat=p=>p.Valid;
         public CampaignServer Campaign;
+        public bool CloudCloak;
         public const string Arena="Tut_03";
         public const string Gate="right1";
         public const int Seconds=5;
@@ -103,7 +104,7 @@ namespace Threadbound {
             retryUntil=-1;Players[id]=new Member{Id=id,Name=name,ColorSlot=slot};
             Reset();
         }
-        public void Leave(ushort id){retryUntil=-1;if(Campaign!=null && Campaign.Leader==id)point=null;Pool.Leave(id,Campaign!=null && Campaign.Leader==id);Players.Remove(id);if(Campaign!=null)Campaign.Leave(id);Reset();}
+        public void Leave(ushort id){retryUntil=-1;if(Campaign!=null && Campaign.Leader==id){point=null;CloudCloak=false;}Pool.Leave(id,Campaign!=null && Campaign.Leader==id);Players.Remove(id);if(Campaign!=null)Campaign.Leave(id);Reset();}
         void Countdown(Board b,double now){
             if(start<0){start=now;ticket++;}
             b.Left=(byte)Math.Max(0,Math.Ceiling(Seconds-(now-start)));
@@ -165,7 +166,7 @@ namespace Threadbound {
                 }
             }
             if(s.Mode!=Mode.Watching){m.Rescue=0;m.AtCheckpoint=false;}
-            var b=new Board{Self=id,Serial=++serial,Regroup=regroup,Access=Access.Active,World=Campaign==null?null:Campaign.World.Copy(),Rescue=m.Rescue,Members=all.Take(4).ToArray()};
+            var b=new Board{Self=id,Cloaked=CloudCloak && Campaign!=null?(Campaign.Leader??ushort.MaxValue):ushort.MaxValue,Serial=++serial,Regroup=regroup,Access=Access.Active,World=Campaign==null?null:Campaign.World.Copy(),Rescue=m.Rescue,Members=all.Take(4).ToArray()};
             b.Dismissed=m.Dismissed;b.Point=point;b.RestSerial=restSerial;b.AtCheckpoint=m.AtCheckpoint;
             if(now<retryUntil){
                 if(RetrySafe(all,now) && all.Any(x=>x.S.Standing)){
