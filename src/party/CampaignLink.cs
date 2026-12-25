@@ -86,6 +86,7 @@ namespace Threadbound {
                 accepted=saved;
             }
             var outgoing=accepted.Copy();outgoing.Process=CampaignServer.Local;outgoing.Fresh=fresh;
+            outgoing.Schema=catalog.SessionSchema;
             if(upgrade && !Host.LocalHosting())catalog.HideNewFacts(bits);
             outgoing.Add(bits);
             // Include the repair in host snapshots until normal campaign apply persists it.
@@ -103,13 +104,15 @@ namespace Threadbound {
             if(w==null || accepted==null || b.Access!=Access.Active)return false;
             State s=Readout.Sample();
             if(!Valid(s))return false;
-            if(GameManager.instance.profileID!=slot || w.Schema!=accepted.Schema || w.Bits.Length!=accepted.Bits.Length ||
+            if(GameManager.instance.profileID!=slot || w.Schema!=catalog.SessionSchema || w.Bits.Length!=accepted.Bits.Length ||
                 (accepted.Campaign==0?!fresh:w.Campaign!=accepted.Campaign))throw new IOException("Wrong campaign");
             if(upgrade){
                 File.Copy(path,path+".pre039-"+DateTime.UtcNow.Ticks);
                 Bind(accepted);upgrade=false;
             }
-            if(accepted.Campaign==0)Bind(w);
+            if(accepted.Campaign==0){
+                var saved=w.Copy();saved.Schema=catalog.Schema;Bind(saved);
+            }
             else if(!accepted.Contains(w.Bits)){
                 var merged=accepted.Copy();merged.Add(w.Bits);Write(merged);apply=true;
                 dirty=true;

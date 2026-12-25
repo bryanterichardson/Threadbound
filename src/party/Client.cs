@@ -8,7 +8,7 @@ using HarmonyLib;
 namespace Threadbound {
     public sealed class Client:ClientAddon,IClientCommand {
         protected override string Name {get{return "Threadbound";}}
-        protected override string Version {get{return "0.3.13";}}
+        protected override string Version {get{return "0.3.14";}}
         public override bool NeedsNetwork {get{return true;}}
         public override uint ApiVersion {get{return 1;}}
         public string Trigger {get{return "/party";}}

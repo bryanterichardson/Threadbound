@@ -48,7 +48,21 @@ namespace Threadbound {
             if(pouch<0 || pollip<0 || (Review[pollip/8]&(1<<(pollip%8)))!=0)return -1;
             return (saved[pouch/8]&(1<<(pouch%8)))!=0 && (saved[pollip/8]&(1<<(pollip%8)))==0?pollip:-1;
         }
-        public readonly uint Schema;
+        // Only native quest-limited inventory items from shared hand-ins.
+        // A quest asking for three ordinary items doesn't limit their other uses.
+        static Dictionary<string,int> QuestStacks(FullQuestBase[] quests,HashSet<string> shared){
+            var limits=new Dictionary<string,int>(StringComparer.Ordinal);
+            foreach(var q in quests){
+                if(!shared.Contains("quest/"+q.name) || !q.ConsumeTargetIfApplicable || q.Targets==null)continue;
+                foreach(var t in q.Targets){
+                    var item=t.Counter as CollectableItemBasic;
+                    if(item==null || t.Count<=1 || item.UseQuestForCap!=q)continue;
+                    limits[item.name]=t.Count;
+                }
+            }
+            return limits;
+        }
+        public readonly uint Schema,SessionSchema;
         public readonly byte[] Review;
         public string NameAt(int index){return facts[index].Name;}
         void Track(string name,Func<PlayerData,bool> has,Action<PlayerData> grant){
@@ -122,7 +136,7 @@ namespace Threadbound {
         readonly uint previousSchema;
         uint WithPool(){
             uint hash=facts.Aggregate(2166136261u,(prior,f)=>Hash(prior,f.Name));
-            foreach(string item in Funds.Items)hash=Hash(hash,"pool/"+item);
+            foreach(string item in Funds.SaveItems)hash=Hash(hash,"pool/"+item);
             return hash;
         }
         public bool Upgrade(Progress old){
@@ -258,7 +272,8 @@ UnlockedEnclaveTube UnlockedArboriumTube";
                 });
             }
             var quests=QuestManager.GetAllQuests().Where(o=>o!=null).ToArray();
-            var turnIns=SharedTurnIns(quests.OfType<FullQuestBase>().ToArray());
+            var full=quests.OfType<FullQuestBase>().ToArray();
+            var turnIns=SharedTurnIns(full);
             foreach(var quest in quests){
                 string k=quest.name;
                 bool shared=turnIns.Contains("quest/"+k);
@@ -323,6 +338,12 @@ BelltownHouseUnlocked wardBossHatchOpened",false);
             if(facts.Count>Progress.Limit*8 || !facts.Any(f=>f.Name=="hasDash") || !facts.Any(f=>f.Name.StartsWith("tool/")))
                 throw new InvalidOperationException("Unsupported reward catalog");
             Schema=WithPool();
+            // Counts live in native inventory, not the sidecar. Keep the save
+            // fingerprint intact and negotiate the exact live layout separately.
+            Funds.SetQuestStacks(QuestStacks(full,turnIns));
+            SessionSchema=Schema;
+            for(int i=0;i<Funds.Items.Length;i++)
+                SessionSchema=Hash(SessionSchema,Funds.Items[i]+"/"+Funds.Cap(i).ToString(System.Globalization.CultureInfo.InvariantCulture));
             Review=new byte[(facts.Count+7)/8];
             for(int i=0;i<facts.Count;i++){
                 string key=facts[i].Name;

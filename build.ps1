@@ -18,7 +18,7 @@ Set-Location -LiteralPath $PSScriptRoot
 $csc="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 $m=Join-Path $Game 'Hollow Knight Silksong_Data\Managed'
 if((Get-FileHash "$m\Assembly-CSharp.dll").Hash -ne '38B721584AC2B205BF0771A55DEF07F93C1E6270E1CC2927EAB078DE803A2139'){throw 'Wrong game build'}
-$refs=@('mscorlib','netstandard','System','System.Core','UnityEngine','UnityEngine.CoreModule','UnityEngine.IMGUIModule','UnityEngine.InputLegacyModule','UnityEngine.TextRenderingModule','Assembly-CSharp','PlayMaker','TeamCherry.SharedUtils','UnityEngine.Physics2DModule','TeamCherry.TK2D','UnityEngine.UI','UnityEngine.UIModule','com.rlabrecque.steamworks.net') | ForEach-Object {"/reference:$m\$_.dll"}
+$refs=@('mscorlib','netstandard','System','System.Core','UnityEngine','UnityEngine.CoreModule','UnityEngine.IMGUIModule','UnityEngine.InputLegacyModule','UnityEngine.TextRenderingModule','Assembly-CSharp','PlayMaker','TeamCherry.SharedUtils','TeamCherry.Localization','UnityEngine.Physics2DModule','TeamCherry.TK2D','UnityEngine.UI','UnityEngine.UIModule','com.rlabrecque.steamworks.net') | ForEach-Object {"/reference:$m\$_.dll"}
 [void][IO.Directory]::CreateDirectory((Join-Path $PWD 'dist'))
 $core='work\pack\BepInExPack\BepInEx\core'
 foreach($target in @('Saves','Guard','Threadbound')){

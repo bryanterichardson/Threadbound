@@ -20,7 +20,11 @@ namespace Threadbound {
             }
             for(int i=0;i<f.Amount.Length;i++){
                 int n=f.Amount[i];if(n==0)continue;
-                p.Write((byte)(i+1));p.Write(n);
+                // High bit marks a signed byte. Keep full-width deltas for
+                // larger balances so a full quest inventory fits the board.
+                if(n>=sbyte.MinValue && n<=sbyte.MaxValue){
+                    p.Write((byte)(0x80|(i+1)));p.Write(unchecked((byte)n));
+                }else{p.Write((byte)(i+1));p.Write(n);}
             }
             p.Write((byte)0);
         }
@@ -32,9 +36,10 @@ namespace Threadbound {
             if(kind!=Intent.None)f.Action=new Order{Kind=kind,Key=p.ReadULong(),Price=p.ReadInt(),Item=p.ReadByte(),Count=p.ReadInt(),Ticket=p.ReadUInt()};
             int last=0;
             for(;;){
-                int key=p.ReadByte();if(key==0)return f;
+                int tag=p.ReadByte();if(tag==0)return f;
+                int key=tag&0x7f;
                 if(key<=last || key>f.Amount.Length)throw new FormatException();
-                last=key;f.Amount[key-1]=p.ReadInt();
+                last=key;f.Amount[key-1]=(tag&0x80)!=0?unchecked((sbyte)p.ReadByte()):p.ReadInt();
             }
         }
         public Progress Data;
@@ -96,7 +101,7 @@ namespace Threadbound {
     }
     public sealed class Host:ServerAddon {
         protected override string Name {get{return "Threadbound";}}
-        protected override string Version {get{return "0.3.13";}}
+        protected override string Version {get{return "0.3.14";}}
         public override bool NeedsNetwork {get{return true;}}
         public override uint ApiVersion {get{return 1;}}
         readonly object gate=new object();

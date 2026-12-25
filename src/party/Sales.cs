@@ -157,7 +157,7 @@ namespace Threadbound {
             if(v1==null && v2==null)return true;
             var item=__instance.Item.Value as CollectableItem;
             int index=item==null?-1:Array.IndexOf(Funds.Items,item.name);
-            if(index<1 || index>10)return true;
+            if(!Funds.IsKey(index))return true;
             var amount=v1!=null?v1.Amount:v2.Amount;
             int n=amount.IsNone?1:amount.Value;
             return n<1 || Prompt(__instance,new Order{Kind=Intent.Reserve,Item=(byte)index,Count=n});
@@ -171,7 +171,7 @@ namespace Threadbound {
             var item=AccessTools.Field(typeof(ItemReceptacle),"requiredItem").GetValue(door) as CollectableItem;
             int index=item==null?-1:Array.IndexOf(Funds.Items,item.name);
             int count=(int)AccessTools.Field(typeof(ItemReceptacle),"requiredItemCount").GetValue(door);
-            if(index<1 || index>10 || count<1)return true;
+            if(!Funds.IsKey(index) || count<1)return true;
             int scene=door.gameObject.scene.handle;
             var order=new Order{Kind=Intent.Reserve,Key=Id("door/"+door.gameObject.scene.name+"/"+key),
                 Item=(byte)index,Count=count};
