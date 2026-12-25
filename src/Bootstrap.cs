@@ -16,7 +16,7 @@ internal static class Bootstrap {
             stream.CopyTo(mem);return mem.ToArray();
         }
     }
-    static string Digest(Stream stream){
+    internal static string Digest(Stream stream){
         using(var sha=SHA256.Create())return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-","");
     }
     public static string Hash(string path){using(var f=File.OpenRead(path))return Digest(f);}

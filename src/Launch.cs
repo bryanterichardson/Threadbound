@@ -42,7 +42,7 @@ internal static class Launch {
         start.RedirectStandardOutput=true;
         start.RedirectStandardError=true;
         using(var trace=new StreamWriter(Path.Combine(runtime,"UnityStartup.log"),false))
-        using(var proc=Process.Start(start)){
+        using(var proc=SteamOverlay.Start(start)){
             if(proc==null)throw new IOException("Silksong failed to start.");
             trace.AutoFlush=true;
             DataReceivedEventHandler record=(sender,line)=>{
