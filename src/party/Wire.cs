@@ -101,7 +101,7 @@ namespace Threadbound {
     }
     public sealed class Host:ServerAddon {
         protected override string Name {get{return "Threadbound";}}
-        protected override string Version {get{return "0.3.14";}}
+        protected override string Version {get{return "0.3.15";}}
         public override bool NeedsNetwork {get{return true;}}
         public override uint ApiVersion {get{return 1;}}
         readonly object gate=new object();

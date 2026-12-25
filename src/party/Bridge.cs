@@ -38,11 +38,29 @@ namespace Threadbound {
             h.Patch(AccessTools.Method(hud,"Update"),prefix:new HarmonyMethod(typeof(Spectator),"UseVanillaHint"));
             core=c;
             BindRules(h,t.Assembly);
+            try{
+                var sync=t.Assembly.GetType("EnemySyncRevamped.Client.EnemySync",true);
+                var client=AccessTools.Field(sync,"Client").GetValue(null);
+                changeEnemyRoom=(Action<string>)Delegate.CreateDelegate(typeof(Action<string>),client,
+                    AccessTools.Method(client.GetType(),"OnRoomChanged",new[]{typeof(string)}));
+                h.Patch(AccessTools.Method(typeof(GameManager),"PlayerDead",new[]{typeof(float)}),
+                    postfix:new HarmonyMethod(typeof(Spectator),"LeaveOnDeath"));
+            }catch(Exception e){Debug.LogWarning("Threadbound enemy visit reset unavailable: "+e.Message);}
             Presentation.Install(h,t.Assembly);
             try{
                 h.Patch(AccessTools.Method(typeof(HeroBox),"TakeDamageFromDamager",new[]{typeof(DamageHero),typeof(GameObject)}),
                     prefix:new HarmonyMethod(typeof(Spectator),"AllowContact"));
             }catch(Exception e){Debug.LogWarning("Threadbound cocoon contact filter unavailable: "+e.Message);}
+        }
+        // This coroutine starts on actual death, not downing or falling into hazards.
+        // End our visit before the save/fade wait. Otherwise a slow client keeps
+        // the previous enemy snapshot alive for teammates already on the way back.
+        // ESR drops that snapshot only after the last player leaves the room.
+        static Action<string> changeEnemyRoom;
+        static void LeaveOnDeath(){
+            if(!Enabled)return;
+            try{changeEnemyRoom(String.Empty);}
+            catch(Exception e){Debug.LogWarning("Threadbound enemy visit reset failed: "+e.Message);}
         }
         internal static void BossTitle(HutongGames.PlayMaker.Actions.DisplayBossTitle __instance){
             try{FightSignals.Title(__instance.Owner);}

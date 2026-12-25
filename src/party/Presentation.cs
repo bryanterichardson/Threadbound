@@ -69,7 +69,8 @@ namespace Threadbound {
         void LateUpdate(){
             if(sprite==null){Destroy(this);return;}
             try{
-                age+=Time.deltaTime;
+                if(GameManager.instance!=null && GameManager.instance.isPaused)return;
+                age+=Time.unscaledDeltaTime;
                 float t=Mathf.Clamp01(age/.72f);
                 int i=Mathf.Min((int)(t*clip.frames.Length),clip.frames.Length-1);
                 if(i!=frame){

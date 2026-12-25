@@ -8,7 +8,7 @@ using HarmonyLib;
 namespace Threadbound {
     public sealed class Client:ClientAddon,IClientCommand {
         protected override string Name {get{return "Threadbound";}}
-        protected override string Version {get{return "0.3.14";}}
+        protected override string Version {get{return "0.3.15";}}
         public override bool NeedsNetwork {get{return true;}}
         public override uint ApiVersion {get{return 1;}}
         public string Trigger {get{return "/party";}}
@@ -33,6 +33,7 @@ namespace Threadbound {
             api.ClientManager.ConnectEvent+=()=>panel.Connect(true);
             api.ClientManager.DisconnectEvent+=()=>panel.Connect(false);
             try{Spectator.Bind();Logger.Info("Spectator bridge active");}catch(Exception e){Logger.Warn("Spectator unavailable: "+e);}
+            BossClock.Install();
             LocalView.Bind();
             Logger.Info("Threadbound party ready");
         }
@@ -103,7 +104,7 @@ namespace Threadbound {
         void LateUpdate(){
             float now=Time.realtimeSinceStartup;
             var live=online && Spectator.Active && now-seen<3?board:null;
-            clock.Tick(online);
+            clock.Tick(online,live);
             colors.Tick(this,live,now);Map.Tick(this,live,now);
             try{view.Tick(this,live,now);}
             catch(Exception){view.Clear();}
@@ -133,7 +134,6 @@ namespace Threadbound {
                     var s=Readout.Sample();s.Seq=++seq;s.Pause=pause.Request;
                     s.Outfit=Outfit;s.ColorPick=RoomMenu.GameColor;s.SeatNumber=RoomMenu.GameSeat;
                     s.RetryReady=s.RetryReady && !link.PendingWrite && !Api.UiManager.ChatBox.IsOpen;
-                    clock.Observe(s);
                     if(s.Pause!=0 || (board!=null && board.Pauser!=ushort.MaxValue))next=Math.Min(next,now+.18f);
                     if(s.Mode!=Mode.Loading)s.Point=BenchSync.Read();
                     bool sitting=s.Mode==Mode.Resting && s.Point!=null && s.Point.Room==Readout.Room;
