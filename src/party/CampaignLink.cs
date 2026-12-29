@@ -121,7 +121,7 @@ namespace Threadbound {
             var me=Array.Find(b.Members,x=>x.Id==b.Self);
             // A reply from before our sit must never overwrite a fresh native checkpoint.
             if(b.RestSerial!=appliedRest && BenchSync.Known(b.Point) && me!=null &&
-                me.S.Bench==rest && me.Room==Readout.Room && s.Mode!=Mode.Dead &&
+                me.S.Act==s.Act && me.S.Bench==rest && me.Room==Readout.Room && s.Mode!=Mode.Dead &&
                 !(s.Mode==Mode.Resting && me.S.Mode!=Mode.Resting)){
                 // Apply once per rest. Never continuously undo story respawns.
                 appliedRest=b.RestSerial;

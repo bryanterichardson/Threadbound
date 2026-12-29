@@ -19,7 +19,7 @@ namespace Threadbound {
         public static Board Current;
         public static bool Active;
         public static bool Watching {get{return core!=null && (bool)down.GetValue(core,null);}}
-        static bool Enabled {get{return Active && Current!=null && Current.Members.Length>=2 && Current.Phase!=Phase.Full;}}
+        internal static bool Enabled {get{return Active && Current!=null && Current.Members.Length>=2 && Current.Phase!=Phase.Full;}}
         public static void Bind(){
             var t=Type.GetType("EnemySyncRevamped.Client.LocalCocoon, EnemySyncRevamped",true);
             var host=t.GetNestedType("CocoonHost",BindingFlags.NonPublic);
@@ -30,7 +30,8 @@ namespace Threadbound {
             intercept=AccessTools.Method(ct,"InterceptHealthLoss",new Type[]{typeof(int)});
             if(down==null||cocoon==null||revive==null)throw new MissingMemberException();
             var h=new Harmony("threadbound.spectator");
-            h.Patch(AccessTools.Method(ct,"OnStrike"),prefix:new HarmonyMethod(typeof(Spectator),"AllowStrike"));
+            h.Patch(AccessTools.Method(ct,"OnStrike"),prefix:new HarmonyMethod(typeof(Spectator),"BeginStrike"),
+                postfix:new HarmonyMethod(typeof(Spectator),"EndStrike"));
             h.Patch(AccessTools.PropertyGetter(host,"GiveUpPressed"),postfix:new HarmonyMethod(typeof(Spectator),"GiveUp"));
             h.Patch(AccessTools.PropertyGetter(host,"OtherStandingPlayers"),postfix:new HarmonyMethod(typeof(Spectator),"Count"));
             var hud=t.Assembly.GetType("EnemySyncRevamped.Client.CocoonHud",true);
@@ -46,6 +47,8 @@ namespace Threadbound {
                 h.Patch(AccessTools.Method(typeof(GameManager),"PlayerDead",new[]{typeof(float)}),
                     postfix:new HarmonyMethod(typeof(Spectator),"LeaveOnDeath"));
             }catch(Exception e){Debug.LogWarning("Threadbound enemy visit reset unavailable: "+e.Message);}
+            try{EnemyWatch.Install(h,t.Assembly);}
+            catch(Exception e){Debug.LogWarning("Threadbound enemy watch unavailable: "+e.Message);}
             Presentation.Install(h,t.Assembly);
             try{
                 h.Patch(AccessTools.Method(typeof(HeroBox),"TakeDamageFromDamager",new[]{typeof(DamageHero),typeof(GameObject)}),
@@ -73,6 +76,15 @@ namespace Threadbound {
             if(FightSignals.UnknownTitle || sample.Engaged || sample.Mode==Mode.Loading)return true;
             return Current!=null && Current.Members.Any(p=>p.Room==scene.name && p.S.Engaged);
         }
+        static bool BeginStrike(out bool __state){
+            __state=Enabled && Watching && (bool)cocoon.GetValue(core,null);
+            return AllowStrike();
+        }
+        static void EndStrike(bool __state){
+            if(!__state || Watching)return;
+            try{Revival.OnBreak();}
+            catch(Exception e){Debug.LogWarning("Threadbound revive landing unavailable: "+e.Message);}
+        }
         static bool AllowStrike(){
             if(!Enabled)return true;
             return Current.Retry==0 && !Locked() && !GameManager.instance.isPaused && Current.Phase!=Phase.Wipe;
@@ -83,9 +95,12 @@ namespace Threadbound {
         static bool AllowContact(DamageHero __0,HeroController ___heroCtrl){
             if(!Enabled || __0==null || ___heroCtrl!=HeroController.instance ||
                (__0.damagePropertyFlags & GlobalEnums.DamagePropertyFlags.Self)!=0)return true;
+            try{if(!Revival.Contact(__0,___heroCtrl))return false;}
+            catch(Exception e){Debug.LogWarning("Threadbound landing check unavailable: "+e.Message);}
             var hazard=__0.hazardType;
             if(hazard!=GlobalEnums.HazardType.ENEMY && hazard!=GlobalEnums.HazardType.EXPLOSION)return true;
-            return core==null || !(bool)cocoon.GetValue(core,null);
+            if(core!=null && (bool)cocoon.GetValue(core,null))return false;
+            return hazard!=GlobalEnums.HazardType.ENEMY || EnemyWatch.AllowContact(__0);
         }
         static bool CanHit(Component __instance,HitInstance __0,ref IHitResponder.HitResponse __result){
             if(Enabled){

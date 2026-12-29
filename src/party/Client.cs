@@ -100,10 +100,11 @@ namespace Threadbound {
         internal readonly PartyMap Map=new PartyMap();
         void OnDestroy(){Map.Dispose();}
         readonly PartyColors colors=new PartyColors();
-        void OnDisable(){view.Clear();colors.Clear();Map.Clear();}
+        void OnDisable(){EnemyWatch.Clear();view.Clear();colors.Clear();Map.Clear();}
         void LateUpdate(){
             float now=Time.realtimeSinceStartup;
             var live=online && Spectator.Active && now-seen<3?board:null;
+            EnemyWatch.Tick(live,now);
             clock.Tick(online,live);
             colors.Tick(this,live,now);Map.Tick(this,live,now);
             try{view.Tick(this,live,now);}
@@ -131,7 +132,7 @@ namespace Threadbound {
                 if(current.Urgent && next>now+.08f)next=now+.08f;
                 if(now>=next){
                     next=now+(current.Urgent?.08f:.5f);
-                    var s=Readout.Sample();s.Seq=++seq;s.Pause=pause.Request;
+                    var s=Readout.Sample();Revival.Sample(s);s.Seq=++seq;s.Pause=pause.Request;
                     s.Outfit=Outfit;s.ColorPick=RoomMenu.GameColor;s.SeatNumber=RoomMenu.GameSeat;
                     s.RetryReady=s.RetryReady && !link.PendingWrite && !Api.UiManager.ChatBox.IsOpen;
                     if(s.Pause!=0 || (board!=null && board.Pauser!=ushort.MaxValue))next=Math.Min(next,now+.18f);

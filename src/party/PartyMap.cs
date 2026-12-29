@@ -20,7 +20,39 @@ namespace Threadbound {
         };
         GameMap map;
         MethodInfo locate;
-        float next;
+        float next,nextRefresh;
+        Board roster;
+        FieldInfo sentIcon,lastPosition;
+        bool refreshFailed;
+        // SSMP sends deltas. A reconnecting guest has forgotten even a stationary
+        // host. Request one native resend on roster changes, and repair missed
+        // updates periodically without broadcasting coordinates of unmapped rooms.
+        void Refresh(Panel owner,Board board,float now){
+            if(board==null || board.Members.Length<2){roster=null;return;}
+            if(refreshFailed || (roster==board && now<nextRefresh))return;
+            bool changed=roster==null || roster.Members.Length!=board.Members.Length || roster.Self!=board.Self;
+            for(int i=0;!changed && i<board.Members.Length;i++)
+                changed=roster.Members[i].Id!=board.Members[i].Id;
+            roster=board;
+            if(!changed && now<nextRefresh)return;
+            nextRefresh=now+6;
+            try{
+                var mm=owner.Api.ClientManager.MapManager;
+                if(mm==null || GameManager.instance==null || GameManager.instance.IsInSceneTransition){
+                    nextRefresh=now+.5f;return;
+                }
+                if(sentIcon==null){
+                    sentIcon=AccessTools.Field(mm.GetType(),"_lastSentMapIcon");
+                    lastPosition=AccessTools.Field(mm.GetType(),"_lastPosition");
+                }
+                if((bool)sentIcon.GetValue(mm)){
+                    lastPosition.SetValue(mm,new Vector2(-1000,-1000));
+                    sentIcon.SetValue(mm,false);
+                }
+            }catch(Exception e){
+                refreshFailed=true;Debug.LogWarning("Threadbound map refresh unavailable: "+e.Message);
+            }
+        }
         bool failed;
         public void Install(){
             try{
@@ -87,6 +119,7 @@ namespace Threadbound {
             placed.Add(target);
             byte slot=person.ColorSlot;
             int number=RoomMenu.NumberFor(slot)-1;
+            if(number<0 || number>=dots.Length)number=slot;
             if(dots[number]==null)dots[number]=MakeDot(number);
             pin.sprite=dots[number];pin.color=PartyColors.For(slot);
             pin.transform.localPosition=new Vector3(target.x,target.y,original.transform.localPosition.z-.02f);
@@ -95,6 +128,7 @@ namespace Threadbound {
         }
         public void Tick(Panel owner,Board board,float now){
             if(failed)return;
+            Refresh(owner,board,now);
             if(visible==null || board==null || map!=visible || !visible.gameObject.activeInHierarchy){
                 if(pins.Count!=0 || hidden.Count!=0)Clear();
                 if(visible==null || board==null || !visible.gameObject.activeInHierarchy)return;
@@ -127,7 +161,10 @@ namespace Threadbound {
                         Paint(p,new Vector2(entry.Position.X,entry.Position.Y),original,width);
                     }
                 }
-            }catch(Exception e){Fail(e);}
+            }catch(Exception e){
+                Clear();next=now+2;
+                Debug.LogWarning("Threadbound retrying map markers: "+e.Message);
+            }
         }
         public void Dispose(){
             Clear();

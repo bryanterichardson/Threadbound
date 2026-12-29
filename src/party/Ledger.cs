@@ -77,7 +77,9 @@ namespace Threadbound {
                 Live.Add(id);
             }
             if(id!=Leader && (hostAct==0 || !available))return Access.Pending;
-            if(id!=Leader && act!=hostAct)return Access.Chapter;
+            // Native act changes can arrive several pulses apart. Once bound, keep
+            // sharing progress and let Party gate travel until everyone catches up.
+            if(id!=Leader && act!=hostAct && input.Campaign!=World.Campaign)return Access.Pending;
             if(input.Campaign==World.Campaign)Merge(id,input);
             regroup=delayed.Contains(id);
             return Access.Active;

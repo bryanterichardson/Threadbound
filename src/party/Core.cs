@@ -66,6 +66,7 @@ namespace Threadbound {
         public readonly Bank Pool=new Bank();
         byte target;
         BenchPoint point;
+        byte pointAct;
         uint restSerial;
         public Func<BenchPoint,bool> KnownSeat=p=>p.Valid;
         public CampaignServer Campaign;
@@ -161,9 +162,9 @@ namespace Threadbound {
                 }
             }
             bool valid=s.Point!=null && s.Point.Valid && KnownSeat(s.Point);
-            if(point==null && Campaign!=null && Campaign.Leader==id && valid){point=s.Point;restSerial++;}
+            if(point==null && Campaign!=null && Campaign.Leader==id && valid){point=s.Point;pointAct=s.Act;restSerial++;}
             bool rest=s.Bench>m.LastRest && s.Mode==Mode.Resting && valid && s.Point.Room==room && !s.Engaged;
-            if(rest){m.LastRest=s.Bench;point=s.Point;restSerial++;}
+            if(rest){m.LastRest=s.Bench;point=s.Point;pointAct=s.Act;restSerial++;}
             if(s.Mode!=Mode.Watching || m.Room!=room)m.DownIn=0;
             m.S=s;m.Room=room??"";m.Seen=now;
             var all=Players.Values.Where(x=>Campaign==null || Campaign.Live.Contains(x.Id)).OrderBy(x=>x.Id).ToArray();
@@ -190,7 +191,7 @@ namespace Threadbound {
             }
             if(s.Mode!=Mode.Watching){m.Rescue=0;m.AtCheckpoint=false;}
             var b=new Board{Self=id,Serial=++serial,Regroup=regroup,Access=Access.Active,World=Campaign==null?null:Campaign.World.Copy(),Rescue=m.Rescue,Members=all.Take(4).ToArray()};
-            b.Dismissed=m.Dismissed;b.Point=point;b.RestSerial=restSerial;b.AtCheckpoint=m.AtCheckpoint;
+            b.Dismissed=m.Dismissed;b.Point=pointAct==s.Act?point:null;b.RestSerial=restSerial;b.AtCheckpoint=m.AtCheckpoint;
             if(now<retryUntil){
                 if(RetrySafe(all,now) && all.Any(x=>x.S.Standing)){
                     b.Phase=Phase.Waiting;b.Regroup=false;b.Retry=retrySerial;return b;
@@ -202,6 +203,11 @@ namespace Threadbound {
                 Reset();b.Pauser=holder.Id;b.Phase=Phase.Waiting;b.Regroup=false;return b;
             }
 
+            if(fresh && all.Any(x=>x.S.Act!=s.Act)){
+                Reset();b.Regroup=false;
+                b.Phase=all.All(x=>!x.S.Standing)?Phase.Wipe:Phase.Mismatch;
+                return b;
+            }
             var leader=all.Where(Encounter.Trigger).OrderByDescending(x=>x.S.Engaged).ThenByDescending(x=>Encounter.At(x.Room)==target).FirstOrDefault();
             byte selected=arena?key:leader==null?(byte)0:Encounter.At(leader.Room);
             if(target!=selected || arenaGather!=arena)Reset();
